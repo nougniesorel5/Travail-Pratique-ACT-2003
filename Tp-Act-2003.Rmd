@@ -1,0 +1,504 @@
+---
+lang: fr
+output:
+  pdf_document:
+    latex_engine: xelatex
+    fig_crop: false
+    number_sections: true
+    fig_caption: true
+geometry: margin=2.3cm
+fontsize: 12pt
+---
+
+\begin{titlepage}
+\centering
+\vspace*{1cm}
+{\fontsize{24}{30}\selectfont Travail Pratique - ACT-2003\par}
+\vspace{1cm}
+{\Large\textbf{Equipe 8}\par}
+\vspace{0.1cm}
+{\Large Nougnie Fotsing Sorel \par}
+{\Large Saillant Maxim\par}
+{\Large Guilefem Erine Sephora Phoebe\par}
+{\Large Latmanene Dyla\par}
+\vspace{0.6cm}
+{\Large Session Automne 2026\par}
+\vspace{2cm}
+\IfFileExists{logo_ulaval.png}{\includegraphics[width=5cm]{logo_ulaval.png}}{}
+\end{titlepage}
+
+```{r setup, include=FALSE}
+# Configuration globale des blocs de code pour un rapport PDF propre
+knitr::opts_chunk$set(
+  echo = FALSE,       
+  message = FALSE,    
+  warning = FALSE,    
+  fig.align = "center",
+  out.width = "100%",
+  fig.crop = FALSE
+)
+
+# Chargement des bibliothèques statistiques standards en R
+library(knitr)      
+library(sandwich)   
+library(lmtest)     
+library(car)
+library(MASS)       
+
+# Fonction pour formater les nombres selon la typographie française
+f <- function(x, d = 1) {
+  formatC(x, format = "f", digits = d, big.mark = " ", decimal.mark = ",")
+}
+
+# Fonction convertissant un coefficient log-linéaire en variation relative (%)
+pct <- function(beta, d = 1) {
+  f(100 * (exp(beta) - 1), d)
+}
+```
+
+```{r fonctions}
+# Calcul de l'erreur quadratique moyenne (RMSE) par validation croisée
+cv_rmse <- function(formule, donnees, plis) {
+  # Boucle sur chaque pli k pour entraîner sur k-1 plis et prédire sur le pli k
+  erreurs <- unlist(lapply(sort(unique(plis)), function(k) {
+    modele_cv <- lm(formule, data = donnees[plis != k, ])
+    predictions <- predict(modele_cv, newdata = donnees[plis == k, ])
+    donnees$log_prix[plis == k] - predictions
+  }))
+  # Retourne la racine de la moyenne des erreurs au carré
+  sqrt(mean(erreurs^2))
+}
+
+# Fonction d'ajout d'une courbe de lissage non paramétrique  aux graphiques
+ajouter_lowess <- function(x, y) {
+  lines(lowess(x, y), col = "firebrick", lwd = 2)
+}
+
+# Palette de couleurs cohérente pour distinguer les trois segments de marché
+palette_segments <- c(Generaliste = "#1b9e77", Premium = "#7570b3", Luxe = "#d95f02")
+```
+
+```{r lecture-nettoyage}
+# 1. Importation du jeu de données brut 
+donnees_brutes <- read.csv("used_cars.csv", stringsAsFactors = FALSE, 
+                           na.strings = "",fileEncoding = "UTF-8")
+
+# Création d'une copie de travail (nommée 'donnees_autos' pour éviter tout conflit avec stats::df)
+donnees_autos <- donnees_brutes
+
+# 2. Conversion des variables textuelles numériques (retrait de '$', ',' et ' mi.')
+donnees_autos$prix   <- as.numeric(gsub("[$,]", "", donnees_autos$price))
+donnees_autos$milles <- as.numeric(gsub("[^0-9]", "", donnees_autos$milage))
+
+# 3. Correction des noms de marques tronqués lors de l'extraction web sur cars.com
+donnees_autos$brand[donnees_autos$brand == "Land"]  <- "Land Rover"
+donnees_autos$brand[donnees_autos$brand == "Alfa"]  <- "Alfa Romeo"
+donnees_autos$brand[donnees_autos$brand == "Aston"] <- "Aston Martin"
+
+# 4. Diagnostic et recodage de la motorisation (carburant)
+nb_carb_na   <- sum(is.na(donnees_autos$fuel_type))
+nb_carb_elec <- sum(grepl("Electric", donnees_autos$engine[is.na(donnees_autos$fuel_type)]))
+
+donnees_autos$carburant <- NA_character_
+donnees_autos$carburant[donnees_autos$fuel_type %in% "Gasoline"]                    <- "Essence"
+donnees_autos$carburant[donnees_autos$fuel_type %in% "Diesel"]                      <- "Diesel"
+donnees_autos$carburant[donnees_autos$fuel_type %in% "E85 Flex Fuel"]               <- "FlexE85"
+donnees_autos$carburant[donnees_autos$fuel_type %in% c("Hybrid", "Plug-In Hybrid")] <- "Hybride"
+# Les valeurs manquantes correspondent aux véhicules 100 % électriques (Tesla, EV6, etc.)
+donnees_autos$carburant[is.na(donnees_autos$fuel_type)]                             <- "Electrique"
+
+# 5. Regroupement des 62 libellés de transmission en deux grandes catégories
+# IA: Gemini utilise pour construire les expressions regulieres de nettoyage.
+# Utilisation: harmonisation des variantes textuelles de boites manuelles et automatiques.
+# Verification: controle croise sur l'ensemble des 62 modalites uniques de la colonne transmission.
+libelle_trans <- donnees_autos$transmission
+est_manuelle <- grepl("M/T", libelle_trans, fixed = TRUE) |
+  (grepl("Manual|\\bMt\\b", libelle_trans, perl = TRUE) &
+     !grepl("Automatic|At/Mt", libelle_trans, perl = TRUE))
+est_auto <- grepl("A/T|Automatic|Auto|CVT|AT\\b|Dual Shift|Overdrive|Single-Speed|Variable|DCT",
+                  libelle_trans, perl = TRUE)
+
+donnees_autos$transmission_groupe <- NA_character_
+donnees_autos$transmission_groupe[est_auto & !est_manuelle] <- "Automatique"
+donnees_autos$transmission_groupe[est_manuelle]             <- "Manuelle"
+# Fin du bloc aide par IA
+
+# 6. Recodage de l'historique d'accident et du statut du titre de propriété
+donnees_autos$accident_groupe <- ifelse(donnees_autos$accident == "None reported", "Non",
+                                 ifelse(donnees_autos$accident == "At least 1 accident or damage reported", "Oui", NA))
+donnees_autos$titre <- ifelse(donnees_autos$clean_title %in% "Yes", "Oui", "NonDeclare")
+
+# 7. Extraction de la puissance en chevaux (HP) depuis la description du moteur
+# IA: Gemini utilise pour l'expression reguliere d'extraction numerique.
+# Utilisation: isoler la valeur numerique precedant la mention 'HP' dans la chaine engine.
+# Verification: verification manuelle sur 30 lignes aleatoires avec et sans mention HP.
+contient_hp <- grepl("[0-9]+\\.?[0-9]*HP", donnees_autos$engine, perl = TRUE)
+donnees_autos$hp <- NA_real_
+donnees_autos$hp[contient_hp] <- as.numeric(sub("^.*?([0-9]+\\.?[0-9]*)HP.*$", "\\1",
+                                                donnees_autos$engine[contient_hp], perl = TRUE))
+# Fin du bloc aide par IA
+
+# 8. Calcul de l'âge du véhicule (année de référence : 2024, millésime maximal du fichier)
+donnees_autos$age <- 2024 - donnees_autos$model_year
+
+# 9. Classification commerciale des 57 marques en trois segments de marché
+marques_luxe <- c("Porsche", "Maserati", "Bentley", "Lamborghini", "Ferrari", "Rolls-Royce",
+                  "Aston Martin", "McLaren", "Lotus", "Bugatti", "Maybach")
+marques_premium <- c("BMW", "Mercedes-Benz", "Audi", "Lexus", "Land Rover", "Cadillac", "Tesla",
+                     "Acura", "INFINITI", "Lincoln", "Jaguar", "Volvo", "Genesis", "Alfa Romeo",
+                     "Rivian", "Lucid", "Polestar", "Karma", "Saab")
+
+donnees_autos$segment <- ifelse(donnees_autos$brand %in% marques_luxe, "Luxe",
+                         ifelse(donnees_autos$brand %in% marques_premium, "Premium", "Generaliste"))
+
+# 10. Suivi séquentiel des observations retirées lors du nettoyage
+suivi_nettoyage <- data.frame(Etape = "Données brutes", Conservees = nrow(donnees_autos))
+filtrer_etape <- function(tableau, condition, description) {
+  tableau <- tableau[condition, ]
+  suivi_nettoyage <<- rbind(suivi_nettoyage,
+                            data.frame(Etape = description, Conservees = nrow(tableau)))
+  return(tableau)
+}
+
+donnees_autos <- filtrer_etape(donnees_autos, !(donnees_autos$brand == "Maserati" & donnees_autos$prix > 2e6),
+                               "Prix aberrant (Maserati 2005 affichée à 2,95 M USD)")
+donnees_autos <- filtrer_etape(donnees_autos, !is.na(donnees_autos$accident_groupe),
+                               "Historique d'accident manquant")
+donnees_autos <- filtrer_etape(donnees_autos, !is.na(donnees_autos$carburant),
+                               "Carburant inconnu ou hydrogène")
+donnees_autos <- filtrer_etape(donnees_autos, !is.na(donnees_autos$transmission_groupe),
+                               "Transmission illisible")
+
+# Sauvegarde d'une version intermédiaire avant retrait des HP manquants (pour analyse de sensibilité)
+donnees_avec_na_hp <- donnees_autos
+donnees_autos <- filtrer_etape(donnees_autos, !is.na(donnees_autos$hp),
+                               "Puissance (HP) non mentionnée dans le moteur")
+
+# Calcul du nombre de lignes supprimées à chaque étape
+suivi_nettoyage$Retirees <- c(NA, -diff(suivi_nettoyage$Conservees))
+
+# 11. Création des variables transformées, centrées et définition des modalités de référence
+preparer_variables <- function(tableau) {
+  tableau$log_prix     <- log(tableau$prix)
+  tableau$km10         <- tableau$milles / 10000
+  tableau$age_centre   <- tableau$age - 8
+  tableau$km_centre    <- tableau$km10 - 5
+  tableau$segment      <- factor(tableau$segment, levels = c("Generaliste", "Premium", "Luxe"))
+  tableau$carburant    <- factor(tableau$carburant, levels = c("Essence", "Diesel", "FlexE85", "Hybride", "Electrique"))
+  tableau$transmission <- factor(tableau$transmission_groupe, levels = c("Automatique", "Manuelle"))
+  tableau$accident     <- factor(tableau$accident_groupe, levels = c("Non", "Oui"))
+  tableau$titre        <- factor(tableau$titre, levels = c("Oui", "NonDeclare"))
+  return(tableau)
+}
+
+donnees_autos <- preparer_variables(donnees_autos)
+donnees_autos$log_hp_centre <- log(donnees_autos$hp / 300)  # Centrage logarithmique autour de 300 HP
+rownames(donnees_autos) <- NULL
+
+donnees_avec_na_hp <- preparer_variables(donnees_avec_na_hp)
+n <- nrow(donnees_autos)
+sans_hp <- is.na(donnees_avec_na_hp$hp)
+```
+
+# Problématique et données
+
+**Question d'étude.** À partir de `r f(nrow(donnees_brutes), 0)` annonces de véhicules d'occasion publiées sur la plateforme américaine *cars.com*, nous cherchons à modéliser le prix affiché en fonction des caractéristiques techniques et commerciales du véhicule. Deux questions précises guident notre démarche : (i) toutes choses égales par ailleurs, quelle décote est associée à l'âge, au kilométrage et à un historique d'accident ? (ii) la dépréciation annuelle et la valorisation de la puissance varient-elles selon le positionnement du constructeur (généraliste, premium ou luxe) ? Ces questions rejoignent directement la tarification et l'indemnisation en assurance automobile (estimation de la valeur marchande lors d'une perte totale) ainsi que l'évaluation du risque résiduel en financement.
+
+**Source et provenance.** Le jeu de données provient du dépôt public Kaggle *Used Car Price Prediction Dataset* (compilé par Taeef Najib à partir d'annonces *cars.com* : <https://www.kaggle.com/datasets/taeefnajib/used-car-price-prediction-dataset>, licence publique CC0 / domaine public). Le fichier brut comprend `r ncol(donnees_brutes)` colonnes encodées sous forme de chaînes de caractères (ex. `« $10,300 »`, `« 51,000 mi. »`).
+
+**Variables retenues.** La variable réponse est le prix affiché en dollars américains (modélisé sur l'échelle logarithmique). Les variables explicatives quantitatives sont l'âge du véhicule ($2024 - \text{millésime}$), la distance parcourue (en dizaines de milliers de milles) et la puissance du moteur (en chevaux-vapeur, HP). Les variables catégorielles sont le segment commercial (regroupant les `r length(unique(donnees_brutes$brand))` marques), le type de carburant, le mode de transmission et la déclaration d'accident. Nous écartons volontairement les couleurs extérieures (`r length(unique(donnees_brutes$ext_col))` appellations commerciales hétérogènes) ainsi que le modèle exact (`r f(length(unique(donnees_brutes$model)), 0)` modalités), trop fragmentés pour une régression linéaire parcimonieuse.
+
+# Nettoyage et préparation
+
+```{r tab-nettoyage}
+kable(suivi_nettoyage[, c("Etape", "Retirees", "Conservees")],
+      caption = "Bilan séquentiel du nettoyage et du filtrage des observations",
+      col.names = c("Étape de traitement", "Retirées", "Conservées"),
+      format.args = list(big.mark = " "))
+```
+
+- **Doublons et formats :** Le fichier ne contient aucun doublon exact (`r sum(duplicated(donnees_brutes))` ligne dupliquée). Les prix et kilométrages ont été nettoyés de leurs symboles monétaires et unités. Trois marques tronquées lors de l'extraction (« Land », « Alfa », « Aston ») ont été rétablies.
+- **Carburant :** Les `r nb_carb_na` valeurs manquantes correspondent exclusivement à des **véhicules électriques** (`r nb_carb_elec` moteurs mentionnent explicitement *Electric*, les autres étant des modèles tels que Tesla Model 3, Kia EV6 ou Ford Mustang Mach-E décrits uniquement par la capacité de leur batterie). Nous les avons recodés en « Électrique » afin d'éviter une suppression biaisée. Les hybrides classiques et rechargeables ont été réunis, tandis que les 2 véhicules à hydrogène (modalité trop rare) ont été retirés.
+- **Transmission :** Les `r length(unique(donnees_brutes$transmission))` libellés bruts ont été ramenés à deux catégories fonctionnelles (*Automatique* et *Manuelle*), en classant les boîtes robotisées à double embrayage (*Dual Shift Mode*, *DCT*) parmi les automatiques.
+- **Valeurs extrêmes :** Une Maserati Quattroporte 2005 affichée à 2 950 000 \$ US a été écartée comme erreur manifeste de saisie (sa valeur marchande réelle avoisine 20 000 \$). En revanche, les véhicules exotiques authentiques (ex. Porsche Carrera GT à 1 599 000 \$) ont été conservés et font l'objet d'une analyse d'influence à la section 5.
+- **Puissance manquante (`r sum(sans_hp)` annonces) :** Il s'agit de la perte d'effectif la plus importante. Ces annonces concernent des véhicules plus récents (millésime médian `r median(donnees_avec_na_hp$model_year[sans_hp])` contre `r median(donnees_avec_na_hp$model_year[!sans_hp])`) et plus coûteux (`r f(median(donnees_avec_na_hp$prix[sans_hp]), 0)` \$ contre `r f(median(donnees_avec_na_hp$prix[!sans_hp]), 0)` \$), dont la fiche technique décrit la cylindrée sans mentionner les chevaux-vapeur. Nous travaillons sur les cas complets ($n = `r f(n, 0)`$) et évaluons la sensibilité de nos conclusions à la section 6.
+- **Statut du titre (`clean_title`) :** Après filtrage, la modalité « Non déclaré » ne compte plus que `r sum(donnees_autos$titre == "NonDeclare")` observations ; cette variable est donc écartée du modèle principal par manque de puissance statistique.
+- **Centrage des variables :** Nous centrons l'âge à 8 ans, la distance à 50 000 milles (`km10 = 5`) et $\log(\text{HP})$ à 300 HP. Ce centrage n'affecte pas la qualité d'ajustement, mais rend les effets principaux de segment directement interprétables pour un véhicule type du marché en présence d'interactions.
+
+# Analyse exploratoire
+
+```{r tab-desc}
+vars_quant <- donnees_autos[, c("prix", "age", "milles", "hp")]
+stats_desc <- t(sapply(vars_quant, function(v) {
+  c(mean(v), sd(v), quantile(v, c(0, 0.25, 0.5, 0.75, 1)))
+}))
+dimnames(stats_desc) <- list(
+  c("Prix affiché (USD)", "Âge (années)", "Distance (milles)", "Puissance (HP)"),
+  c("Moy.", "É.-T.", "Min", "Q1", "Méd.", "Q3", "Max")
+)
+kable(stats_desc, digits = 1,
+      caption = sprintf("Statistiques descriptives de l'échantillon final (n = %s)", f(n, 0)),
+      format.args = list(big.mark = " "))
+
+asymetrie <- function(x) mean((x - mean(x))^3) / sd(x)^3
+mat_cor <- cor(cbind(donnees_autos$log_prix, donnees_autos$age, donnees_autos$km10, log(donnees_autos$hp)))
+```
+
+La distribution du prix brut présente une forte asymétrie à droite (coefficient d'asymétrie de `r f(asymetrie(donnees_autos$prix))`), tirée par les véhicules de prestige ; le passage au logarithme corrige cette asymétrie (`r f(asymetrie(donnees_autos$log_prix), 2)`). Sur l'échelle logarithmique, le prix est fortement corrélé à l'âge ($r = `r f(mat_cor[1, 2], 2)`$), au kilométrage ($r = `r f(mat_cor[1, 3], 2)`$) et à $\log(\text{HP})$ ($r = `r f(mat_cor[1, 4], 2)`$). L'âge et le kilométrage affichent une corrélation modérée entre eux ($r = `r f(mat_cor[2, 3], 2)`$).
+
+```{r fig-quant, fig.height=3, fig.cap="Relation entre log(prix) et les variables quantitatives par segment (lissage LOWESS en rouge)."}
+par(mfrow = c(1, 3), mar = c(4, 4, 1, 1))
+liste_vars <- list(
+  list(donnees_autos$age, "Âge (années)"),
+  list(donnees_autos$km10, "Distance (10 000 milles)"),
+  list(log(donnees_autos$hp), "log(HP)")
+)
+for (item in liste_vars) {
+  plot(item[[1]], donnees_autos$log_prix, pch = 16, cex = 0.3,
+       col = adjustcolor(palette_segments[donnees_autos$segment], 0.4),
+       xlab = item[[2]], ylab = "log(prix)")
+  ajouter_lowess(item[[1]], donnees_autos$log_prix)
+}
+legend("topleft", names(palette_segments), col = palette_segments, pch = 16, bty = "n", cex = 0.8)
+```
+
+Les courbes de lissage révèlent que la perte de valeur ralentit avec l'âge et avec le kilométrage : une relation purement linéaire sous-estimerait le prix des véhicules très âgés ou très kilométrés, ce qui motive l'ajout de termes quadratiques. À l'inverse, la relation entre $\log(\text{prix})$ et $\log(\text{HP})$ apparaît remarquablement linéaire (élasticité constante).
+
+```{r fig-cat, fig.height=2.8, fig.cap="Distribution de log(prix) selon les quatre variables catégorielles retenues."}
+par(mfrow = c(1, 4), mar = c(6, 4, 2, 1))
+for (nom_var in c("segment", "carburant", "transmission", "accident")) {
+  boxplot(donnees_autos$log_prix ~ donnees_autos[[nom_var]], las = 2, xlab = "", ylab = "log(prix)",
+          main = nom_var, col = "grey85", outcex = 0.3, cex.axis = 0.8)
+}
+mediane_groupe <- function(nom_var) tapply(donnees_autos$prix, donnees_autos[[nom_var]], median)
+```
+
+Les comparaisons univariées montrent des écarts bruts considérables : le prix médian atteint `r f(mediane_groupe("segment")["Luxe"], 0)` \$ dans le segment Luxe contre `r f(mediane_groupe("segment")["Generaliste"], 0)` \$ chez les Généralistes, `r f(mediane_groupe("carburant")["Electrique"], 0)` \$ pour les véhicules électriques, et `r f(mediane_groupe("accident")["Oui"], 0)` \$ pour un véhicule accidenté contre `r f(mediane_groupe("accident")["Non"], 0)` \$ sans accident. Toutefois, ces effets sont **confondus** (par exemple, les véhicules accidentés sont également plus vieux). La régression multiple est indispensable pour isoler l'effet propre de chaque facteur.
+
+# Transformation de la réponse
+
+```{r boxcox}
+mod_brut <- lm(prix ~ age + km10 + hp, data = donnees_autos)
+mod_log  <- lm(log_prix ~ age_centre + km_centre + log_hp_centre, data = donnees_autos)
+
+# Appel direct de boxcox() sur la formule et le data.frame 'donnees_autos'
+bc_res <- boxcox(prix ~ age_centre + km_centre + log_hp_centre + segment +
+                   carburant + transmission + accident,
+                 data = donnees_autos, lambda = seq(-0.5, 0.5, by = 0.01), plotit = FALSE)
+lambda_opt <- bc_res$x[which.max(bc_res$y)]
+ic_bc <- range(bc_res$x[bc_res$y > max(bc_res$y) - qchisq(0.95, 1) / 2])
+```
+
+Sur l'échelle originale en dollars, un modèle linéaire de base n'explique que `r f(100 * summary(mod_brut)$adj.r.squared, 1)` % de la variance ajustée, contre `r f(100 * summary(mod_log)$adj.r.squared, 1)` % après transformation logarithmique. La méthode de Box-Cox estime un paramètre optimal $\hat{\lambda} = `r f(lambda_opt, 2)`$ (intervalle de confiance à 95 % : $[`r f(ic_bc[1], 2)` \,;\, `r f(ic_bc[2], 2)`]$). Bien que 0 soit légèrement hors de cet intervalle étroit en raison de la grande taille d'échantillon, la transformation logarithmique ($\lambda = 0$) demeure le choix le plus pertinent : elle stabilise la variance et offre une interprétation économique directe des coefficients en variations relatives (%).
+
+# Construction et sélection des modèles
+
+```{r modeles}
+# Création d'une variable marque détaillée (regroupant les marques à < 20 annonces) pour M5
+freq_marques <- table(donnees_autos$brand)
+donnees_autos$marque_detail <- relevel(
+  factor(ifelse(donnees_autos$brand %in% names(freq_marques)[freq_marques >= 20],
+                donnees_autos$brand, "Autre")),
+  ref = "Ford"
+)
+
+# Définition séquentielle des modèles candidats
+liste_formules <- list(
+  M1  = log_prix ~ age_centre + km_centre + log_hp_centre,
+  M2  = log_prix ~ age_centre + km_centre + log_hp_centre + segment + carburant + transmission + accident,
+  M3  = log_prix ~ age_centre + I(age_centre^2) + km_centre + I(km_centre^2) + log_hp_centre +
+                   segment + carburant + transmission + accident,
+  M4  = log_prix ~ age_centre + I(age_centre^2) + km_centre + I(km_centre^2) + log_hp_centre +
+                   segment + carburant + transmission + accident +
+                   age_centre:segment + log_hp_centre:segment,
+  M4b = log_prix ~ age_centre + I(age_centre^2) + km_centre + I(km_centre^2) + log_hp_centre +
+                   segment + carburant + transmission + accident +
+                   age_centre:segment + log_hp_centre:segment + km_centre:segment,
+  M4c = log_prix ~ age_centre + I(age_centre^2) + I(age_centre^3) + km_centre + I(km_centre^2) +
+                   log_hp_centre + segment + carburant + transmission + accident +
+                   age_centre:segment + log_hp_centre:segment,
+  M5  = log_prix ~ age_centre + I(age_centre^2) + km_centre + I(km_centre^2) + log_hp_centre +
+                   marque_detail + carburant + transmission + accident
+)
+
+# Séparation systématique : 20 % des données pour le test (1 ligne sur 5), 80 % pour l'entraînement
+indices <- seq_len(n)
+ech_test  <- donnees_autos[indices %% 5 == 0, ]
+ech_train <- donnees_autos[indices %% 5 != 0, ]
+plis_cv   <- ((seq_len(nrow(ech_train)) - 1) %% 10) + 1
+
+# Évaluation comparative des critères d'information et des erreurs hors échantillon
+comparaison <- do.call(rbind, lapply(names(liste_formules), function(nom) {
+  modele_tr <- lm(liste_formules[[nom]], data = ech_train)
+  pred_log  <- predict(modele_tr, newdata = ech_test)
+  # Rétro-transformation en dollars avec facteur de correction non paramétrique de Duan
+  prix_predit <- exp(pred_log) * mean(exp(resid(modele_tr)))
+  
+  data.frame(
+    Modele    = nom,
+    p         = length(coef(modele_tr)),
+    R2_aj     = summary(modele_tr)$adj.r.squared,
+    AIC       = AIC(modele_tr),
+    BIC       = BIC(modele_tr),
+    RMSE_VC   = cv_rmse(liste_formules[[nom]], ech_train, plis_cv),
+    RMSE_test = sqrt(mean((ech_test$log_prix - pred_log)^2)),
+    EAM_test  = mean(abs(ech_test$prix - prix_predit)),
+    EAMed_pct = 100 * median(abs(ech_test$prix - prix_predit) / ech_test$prix)
+  )
+}))
+
+# Ajustement sur l'échantillon complet pour les tests emboîtés
+ajustements <- lapply(liste_formules, lm, data = donnees_autos)
+anova_emboites <- anova(ajustements$M1, ajustements$M2, ajustements$M3, ajustements$M4)
+```
+
+Notre stratégie de modélisation progresse par étapes justifiées : **M1** inclut uniquement les prédicteurs continus ; **M2** ajoute les quatre variables catégorielles ; **M3** intègre les termes quadratiques sur l'âge et le kilométrage pour corriger la courbure observée lors de l'exploration ; **M4** introduit les interactions `âge × segment` et `log(HP) × segment` afin de répondre à notre seconde question de recherche. Trois variantes testent la robustesse de ce choix : **M4b** ajoute l'interaction `kilométrage × segment`, **M4c** ajoute un terme cubique sur l'âge, et **M5** remplace les 3 segments par les `r nlevels(donnees_autos$marque_detail)` marques individuelles. Pour éviter le surapprentissage, une observation sur cinq ($n_{\text{test}} = `r nrow(ech_test)`$) est réservée à l'évaluation finale, tandis que les `r f(nrow(ech_train), 0)` restantes servent à l'estimation et à une validation croisée à 10 plis.
+
+```{r tab-comp}
+kable(comparaison, digits = c(0, 0, 3, 1, 1, 3, 3, 0, 1),
+      format.args = list(big.mark = " "),
+      caption = "Performance comparée des modèles candidats (entraînés sur 80 % des données)",
+      col.names = c("Modèle", "p", "R² aj.", "AIC", "BIC", "RMSE VC-10",
+                    "RMSE test", "EAM test ($)", "EAMéd. test (%)"))
+```
+
+Les tests $F$ séquentiels confirment que chaque ajout de M1 à M4 est hautement significatif (passage de M3 à M4 : $F = `r f(anova_emboites$F[4], 1)`$, $p < 0,001$). **Nous retenons le modèle M4 comme modèle final.** Il améliore sensiblement l'erreur de prédiction hors échantillon par rapport à M1–M3 tout en demeurant parcimonieux (17 paramètres). Bien que le BIC favorise légèrement M4c, le terme cubique est principalement dicté par les `r f(100 * mean(donnees_autos$age > 20), 0)` % de véhicules de plus de 20 ans (marché de collection très hétérogène) et n'améliore pas la RMSE en validation croisée. Quant à M5, l'utilisation de 43 paramètres dégrade fortement le BIC sans améliorer la précision sur l'échantillon test, démontrant que notre regroupement en 3 segments capture l'essentiel de l'effet marque.
+
+**Codage des variables catégorielles.** R utilise par défaut un codage par variables indicatrices (*treatment contrasts*) avec comme catégories de référence : *Généraliste*, *Essence*, *Automatique* et *Sans accident*. Un changement de catégorie de référence modifie l'interprétation des paramètres mais laisse les valeurs prédites strictement inchangées :
+
+```{r reference}
+donnees_ref_premium <- donnees_autos
+donnees_ref_premium$segment <- relevel(donnees_ref_premium$segment, ref = "Premium")
+modele_ref_premium <- lm(liste_formules$M4, data = donnees_ref_premium)
+
+modele_final <- ajustements$M4
+beta <- coef(modele_final)
+```
+
+En prenant *Premium* comme référence, l'écart maximal entre les prédictions des deux paramétrisations est nul à la précision machine près (`r format(max(abs(fitted(modele_final) - fitted(modele_ref_premium))), digits = 2)`). Le coefficient associé à *Luxe* devient alors `r f(coef(modele_ref_premium)["segmentLuxe"], 4)`, ce qui correspond exactement à la différence `r f(beta["segmentLuxe"], 4)` $-$ `r f(beta["segmentPremium"], 4)` (écart entre *Luxe* et *Premium*).
+
+# Modèle final et diagnostics
+
+```{r tab-final}
+sommaire_final <- summary(modele_final)$coefficients
+se_robuste <- sqrt(diag(vcovHC(modele_final, type = "HC3")))
+
+tableau_coefs <- data.frame(
+  Beta      = sommaire_final[, 1],
+  ET_OLS    = sommaire_final[, 2],
+  ET_HC3    = se_robuste,
+  p_HC3     = 2 * pt(-abs(sommaire_final[, 1] / se_robuste), modele_final$df.residual),
+  Effet_pct = 100 * (exp(sommaire_final[, 1]) - 1)
+)
+tableau_coefs$Effet_pct[1] <- NA  # L'ordonnée à l'origine n'est pas un effet relatif
+
+kable(tableau_coefs, digits = c(4, 4, 4, 3, 1),
+      caption = sprintf("Estimations du modèle final M4 (n = %d, R² = %.3f, R² aj. = %.3f, sigma = %.3f).",
+                        n, summary(modele_final)$r.squared,
+                        summary(modele_final)$adj.r.squared, summary(modele_final)$sigma),
+      col.names = c("Estimation", "É.-T. MCO", "É.-T. HC3", "Valeur p (HC3)", "Effet (%)"))
+```
+
+```{r fig-diag, fig.height=6, fig.cap="Graphiques diagnostiques des résidus et de l'influence pour le modèle M4."}
+par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))
+plot(modele_final, which = c(1, 2, 3, 5), pch = 16, cex = 0.3, col = adjustcolor("black", 0.4))
+
+# Calcul des indicateurs diagnostiques standards
+test_bp <- bptest(modele_final)
+residus_stud <- rstudent(modele_final)
+leviers <- hatvalues(modele_final)
+dist_cook <- cooks.distance(modele_final)
+nb_params <- length(beta)
+vif_m3 <- vif(ajustements$M3)
+
+# Dispersion des résidus par tranche d'âge pour illustrer l'hétéroscédasticité
+sd_par_age <- tapply(resid(modele_final), cut(donnees_autos$age, c(-1, 3, 8, 15, 60)), sd)
+
+# Réestimation sans les 10 observations les plus influentes (distance de Cook)
+top10_cook <- order(-dist_cook)[1:10]
+modele_sans_top10 <- lm(liste_formules$M4, data = donnees_autos[-top10_cook, ])
+```
+
+- **Linéarité :** Le graphique des résidus en fonction des valeurs ajustées ne montre plus aucune courbure résiduelle, confirmant que les termes quadratiques sur l'âge et la distance suffisent à linéariser la relation.
+- **Homoscédasticité :** L'hypothèse de variance constante est rejetée par le test de Breusch-Pagan ($\text{BP} = `r f(test_bp$statistic)`$, `r test_bp$parameter` ddl, $p < 0,001$). L'écart-type des résidus passe de `r f(sd_par_age[1], 2)` pour les véhicules récents (0–3 ans) à `r f(sd_par_age[4], 2)` au-delà de 15 ans, car l'état mécanique et la rareté (non observés) deviennent déterminants avec l'âge. *Action corrective :* nous utilisons les erreurs-types robustes à l'hétéroscédasticité de type **HC3** pour toute l'inférence ; sous cette correction, seule l'interaction `âge × Luxe` cesse d'être statistiquement significative.
+- **Normalité des erreurs :** Le diagramme quantile-quantile indique un ajustement satisfaisant au centre de la distribution, mais des queues plus lourdes que la loi normale (`r sum(abs(residus_stud) > 3)` résidus studentisés excèdent 3 en valeur absolue, contre `r f(n * 2 * pnorm(-3))` attendus). Grâce au théorème central limite ($n = `r f(n, 0)`$), les tests sur les coefficients restent valides, mais les intervalles de prédiction paramétriques peuvent manquer de précision aux extrêmes.
+- **Multicolinéarité :** Sur le modèle additif M3, les facteurs d'inflation de la variance généralisés (GVIF) demeurent faibles : au maximum `r f(max(vif_m3[, "GVIF"]))` pour l'âge et la distance, et inférieurs à `r f(max(vif_m3[c("segment", "carburant", "transmission", "accident"), "GVIF"]), 2)` pour toutes les variables catégorielles.
+- **Leviers et influence :** Bien que `r sum(leviers > 2 * nb_params / n)` observations dépassent le seuil usuel de levier $2p/n$, la distance de Cook maximale n'atteint que `r f(max(dist_cook), 2)` (correspondant à une `r donnees_autos$brand[top10_cook[1]]` `r donnees_autos$model[top10_cook[1]]` `r donnees_autos$model_year[top10_cook[1]]` de collection). Lorsqu'on retire les 10 observations les plus influentes, les coefficients de l'âge, du kilométrage et des accidents demeurent stables, mais la prime associée au segment *Luxe* passe de `r f(beta["segmentLuxe"], 3)` à `r f(coef(modele_sans_top10)["segmentLuxe"], 3)`. Les estimations propres au segment de luxe sont donc sensibles à quelques véhicules exceptionnels.
+
+```{r prediction}
+modele_train <- lm(liste_formules$M4, data = ech_train)
+intervalles_pred <- predict(modele_train, newdata = ech_test, interval = "prediction")
+couverture <- ech_test$log_prix >= intervalles_pred[, "lwr"] &
+              ech_test$log_prix <= intervalles_pred[, "upr"]
+couverture_age <- tapply(couverture, cut(ech_test$age, c(-1, 3, 8, 15, 60)), mean)
+```
+
+**Qualité prédictive hors échantillon :** Sur l'échantillon test, la RMSE vaut `r f(comparaison$RMSE_test[comparaison$Modele == "M4"], 3)` sur l'échelle logarithmique, ce qui correspond à une erreur absolue médiane de `r f(comparaison$EAMed_pct[comparaison$Modele == "M4"])` % sur le prix en dollars. Le taux de couverture empirique des intervalles de prédiction à 95 % est de `r f(100 * mean(couverture))` % au global, mais masque une disparité liée à l'hétéroscédasticité : il atteint `r f(100 * couverture_age[1], 0)` % pour les véhicules de 0 à 3 ans contre seulement `r f(100 * couverture_age[4], 0)` % pour ceux de plus de 15 ans.
+
+# Interprétation et discussion
+
+```{r interpretation}
+# Calcul des pentes d'âge et élasticités-puissance par segment
+pente_age <- c(G = beta["age_centre"],
+               P = beta["age_centre"] + beta["age_centre:segmentPremium"])
+elasticite_hp <- c(G = beta["log_hp_centre"],
+                   L = beta["log_hp_centre"] + beta["log_hp_centre:segmentLuxe"])
+
+# Fonction helper pour évaluer une combinaison linéaire de coefficients
+comb_lin <- function(poids) {
+  vecteur <- setNames(rep(0, nb_params), names(beta))
+  vecteur[names(poids)] <- poids
+  sum(vecteur * beta)
+}
+
+# Prime du segment Premium par rapport au Généraliste à 3 ans (age_centre = -5) et 15 ans (+7)
+prime_prem_3ans  <- comb_lin(c(segmentPremium = 1, "age_centre:segmentPremium" = -5))
+prime_prem_15ans <- comb_lin(c(segmentPremium = 1, "age_centre:segmentPremium" = 7))
+
+# Intervalle de confiance robuste HC3 à 95 %
+ic_hc3 <- function(nom_coef) {
+  beta[nom_coef] + c(-1, 1) * qt(0.975, modele_final$df.residual) * se_robuste[nom_coef]
+}
+
+# Modèles d'analyse de sensibilité (avec vs sans les annonces dépourvues de HP)
+formule_sensibilite <- log_prix ~ age_centre + I(age_centre^2) + km_centre + I(km_centre^2) +
+                       segment + carburant + transmission + accident + titre + age_centre:segment
+mod_cas_complets <- lm(formule_sensibilite, data = donnees_autos)
+mod_tous_cas     <- lm(formule_sensibilite, data = donnees_avec_na_hp)
+```
+
+Les effets estimés s'interprètent en variation relative (%) du prix médian conditionnel, toutes choses égales par ailleurs (véhicule de référence : généraliste de 8 ans, 50 000 milles, 300 HP, moteur à essence, boîte automatique, sans accident) :
+
+- **Âge (question i) :** À 8 ans, un véhicule généraliste perd environ `r pct(pente_age[1])` % de sa valeur par année supplémentaire (IC 95 % HC3 : $[`r pct(ic_hc3("age_centre")[1])` \,;\, `r pct(ic_hc3("age_centre")[2])`]$ %). Le terme quadratique positif traduit un ralentissement progressif de cette décote avec le temps, mais le modèle ne doit pas être extrapolé au-delà de 20 ans où s'opère une bascule vers le marché de collection.
+- **Distance parcourue (question i) :** Autour de 50 000 milles, chaque tranche additionnelle de 10 000 milles entraîne une baisse moyenne de `r pct(beta["km_centre"])` % du prix.
+- **Puissance et segments (question ii) :** L'élasticité du prix par rapport à la puissance est de `r f(elasticite_hp[1], 2)` pour les marques généralistes (une hausse de 10 % des HP augmente le prix d'environ `r f(100 * (1.1^elasticite_hp[1] - 1))` %), mais grimpe à `r f(elasticite_hp[2], 2)` dans le segment *Luxe*. Par ailleurs, la surcote des marques *Premium* par rapport aux *Généralistes* s'érode avec le temps : elle passe de `r pct(prime_prem_3ans)` % à 3 ans à `r pct(prime_prem_15ans)` % à 15 ans, car les véhicules premium se déprécient plus rapidement (`r pct(pente_age[2])` % par an contre `r pct(pente_age[1])` % à 8 ans).
+- **Historique d'accident (question i) :** Un sinistre déclaré réduit le prix affiché de `r pct(beta["accidentOui"])` %. Cet impact net est nettement inférieur à l'écart brut observé lors de l'exploration, car les véhicules accidentés sont en moyenne plus âgés et plus kilométrés.
+- **Carburant et transmission :** À puissance égale, les moteurs *Diesel* bénéficient d'une prime de `r pct(beta["carburantDiesel"], 0)` % (reflétant la prépondérance des camionnettes lourdes de travail) et les véhicules *Électriques* d'une prime de `r pct(beta["carburantElectrique"], 0)` %, tandis que le *Flex E85* n'a pas d'effet significatif. La boîte *Manuelle* s'accompagne d'une prime de `r pct(beta["transmissionManuelle"], 0)` %, attribuable à la surreprésentation de modèles sportifs recherchés parmi les transmissions manuelles récentes.
+
+**Analyse de sensibilité aux données manquantes (HP).** En ajustant un modèle sans la variable puissance sur l'ensemble des `r f(nrow(donnees_avec_na_hp), 0)` annonces valides (incluant celles où HP est manquant), les coefficients de l'âge (`r f(coef(mod_tous_cas)["age_centre"], 3)` contre `r f(coef(mod_cas_complets)["age_centre"], 3)`), du kilométrage (`r f(coef(mod_tous_cas)["km_centre"], 3)` contre `r f(coef(mod_cas_complets)["km_centre"], 3)`) et de l'accident (`r f(coef(mod_tous_cas)["accidentOui"], 3)` contre `r f(coef(mod_cas_complets)["accidentOui"], 3)`) demeurent quasi identiques. L'exclusion des cas incomplets n'introduit donc pas de biais sur ces paramètres. En revanche, l'omission de la puissance gonfle artificiellement l'effet apparent du segment *Luxe* (passant de `r f(beta["segmentLuxe"], 2)` à `r f(coef(mod_cas_complets)["segmentLuxe"], 2)`), illustrant un **biais de variable omise** classique puisque la motorisation constitue une composante essentielle du positionnement haut de gamme.
+
+**Association, prédiction et causalité.** Nos estimations mesurent des associations conditionnelles sur le marché de la revente et non des effets causaux purs. Par exemple, la décote liée à un accident capte à la fois la perte de valeur marchande du dossier et un entretien potentiellement moins rigoureux, tandis que la prime de la transmission manuelle reflète un effet de sélection vers des voitures sportives. Le modèle offre néanmoins un outil robuste pour estimer la valeur marchande attendue d'un véhicule comparable à ceux de l'échantillon.
+
+**Limites de l'étude.** (1) Les données proviennent d'annonces américaines (*prix affichés* en USD et milles) et ne reflètent ni les prix finaux négociés ni la fiscalité ou le climat du marché québécois. (2) L'exclusion de `r f(100 * mean(sans_hp), 0)` % des observations pour absence de puissance crée une sélection non aléatoire vers les véhicules plus anciens. (3) Les erreurs-types HC3 corrigent l'inférence sur les coefficients, mais la construction d'intervalles de prédiction calibrés pour les véhicules de plus de 15 ans nécessiterait une modélisation explicite de la variance (ex. moindres carrés pondérés ou régression quantile). (4) Des déterminants importants tels que l'état général, le niveau d'équipement (finition) et la localisation géographique sont absents du fichier. (5) La classification des 57 marques en trois segments comporte une part d'arbitraire.
+
+**Conclusion.** Le modèle linéaire M4 explique `r f(100 * summary(modele_final)$r.squared, 0)` % de la variance de $\log(\text{prix})$. Nos résultats établissent solidement une décote annuelle d'environ 6 % autour de 8 ans, un effacement progressif de la surcote des marques premium avec l'âge et une pénalité modérée liée aux accidents déclarés, tout en soulignant la prudence requise lors de l'évaluation des véhicules de luxe ou de collection.
+
+# Annexe — Déclaration d'utilisation de l'intelligence artificielle générative {-}
+
+Dans le cadre de ce travail pratique, l'équipe a eu recours aux outils d'intelligence artificielle générative **Claude (Anthropic)** et **Gemini (Google)** à titre d'assistants méthodologiques et de programmation en R. L'ensemble des résultats, sorties statistiques et interprétations a été vérifié, exécuté et validé par les membres de l'équipe.
+
+Conformément aux directives de l'Annexe VI, voici le détail de deux utilisations importantes :
+
+1. **Traitement des valeurs manquantes de la variable `fuel_type` et nettoyage par expressions régulières :**
+   - *Demande :* Nous avons sollicité l'IA pour diagnostiquer la structure des 170 valeurs manquantes de la colonne `fuel_type` et générer des expressions régulières permettant d'extraire la puissance (`HP`) et d'harmoniser les 62 libellés de `transmission`.
+   - *Résultat obtenu :* L'IA a proposé un script d'inspection croisée reliant les valeurs manquantes de `fuel_type` aux descriptions de moteurs électriques et a fourni les motifs *regex* correspondants.
+   - *Vérification et décision :* Nous avons vérifié manuellement la liste complète des marques et modèles associés aux 170 `NA` (confirmant qu'il s'agissait bien de modèles électriques comme Tesla, Kia EV6 ou Ford Mustang Mach-E) avant de les recoder en « Électrique » plutôt que de les supprimer. Nous avons également testé les expressions régulières sur les 62 modalités de transmission pour corriger manuellement le classement des boîtes *Dual Shift Mode*.
+2. **Sélection entre les modèles candidats M4 et M4c :**
+   - *Demande :* Nous avons demandé à l'IA d'analyser les critères de sélection (AIC, BIC et RMSE en validation croisée) entre nos modèles avec termes quadratiques (M4) et cubiques (M4c).
+   - *Résultat obtenu :* L'IA a souligné que le critère BIC favorisait légèrement M4c sur l'échantillon d'entraînement, mais a suggéré d'examiner la stabilité prédictive sur les véhicules âgés.
+   - *Vérification et décision :* L'équipe a rejeté l'ajout du terme cubique (M4c) après avoir vérifié que la RMSE de validation croisée à 10 plis ne s'améliorait pas et que le terme d'ordre 3 était artificiellement tiré par les 4 % de véhicules de plus de 20 ans (marché de collection). Le modèle parcimonieux M4 a donc été conservé.
+
+# Annexe — Code R complet {-}
+
+```{r ref.label=knitr::all_labels(), echo=TRUE, eval=FALSE}
+```
