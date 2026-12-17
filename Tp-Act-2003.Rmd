@@ -8,6 +8,9 @@ output:
     fig_caption: true
 geometry: margin=2.3cm
 fontsize: 12pt
+header-includes:
+  - \usepackage{fvextra}
+  - \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\},fontsize=\small}
 ---
 
 \begin{titlepage}
