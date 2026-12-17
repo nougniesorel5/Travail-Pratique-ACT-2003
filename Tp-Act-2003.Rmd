@@ -20,7 +20,7 @@ fontsize: 12pt
 {\Large Nougnie Fotsing Sorel \par}
 {\Large Saillant Maxim\par}
 {\Large Guilefem Erine Sephora Phoebe\par}
-{\Large Latmanene Dyla\par}
+{\Large Iatmanene Dyla\par}
 \vspace{0.6cm}
 {\Large Session Automne 2026\par}
 \vspace{2cm}
