@@ -431,7 +431,7 @@ couverture <- ech_test$log_prix >= intervalles_pred[, "lwr"] &
 couverture_age <- tapply(couverture, cut(ech_test$age, c(-1, 3, 8, 15, 60)), mean)
 ```
 
-**Qualité prédictive hors échantillon :** Sur l'échantillon test, la RMSE vaut `r f(comparaison$RMSE_test[comparaison$Modele == "M4"], 3)` sur l'échelle logarithmique, ce qui correspond à une erreur absolue médiane de `r f(comparaison$EAMed_pct[comparaison$Modele == "M4"])` % sur le prix en dollars. Le taux de couverture empirique des intervalles de prédiction à 95 % est de `r f(100 * mean(couverture))` % au global, mais masque une disparité liée à l'hétéroscédasticité : il atteint `r f(100 * couverture_age[1], 0)` % pour les véhicules de 0 à 3 ans contre seulement `r f(100 * couverture_age[4], 0)` % pour ceux de plus de 15 ans.
+**Qualité prédictive hors échantillon :** Sur l'échantillon test, la RMSE vaut `r f(comparaison$RMSE_test[comparaison$Modele == "M4"], 3)` sur l'échelle logarithmique, ce qui correspond à une erreur absolue moyenne de `r f(comparaison$EAM_test[comparaison$Modele == "M4"])` % sur le prix en dollars. Le taux de couverture empirique des intervalles de prédiction à 95 % est de `r f(100 * mean(couverture))` % au global, mais masque une disparité liée à l'hétéroscédasticité : il atteint `r f(100 * couverture_age[1], 0)` % pour les véhicules de 0 à 3 ans contre seulement `r f(100 * couverture_age[4], 0)` % pour ceux de plus de 15 ans.
 
 # Interprétation et discussion
 
