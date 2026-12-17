@@ -1,25 +1,30 @@
 HTML
-- Remplacé milénisme par année de production* (lignes 209)
-- Lien log pour les résidu
-- Enlevé le tableau EAMed
-- Garder la figure 3 avec Résiduals vs levarge mais retirer Cook's'
-- Changer le titre d ela figure 3 ?
+- Remplacé milénisme par année de production* (lignes 209 et autres)
+- Expliquer Lien log pour les résidus
+-Ajoute graphique pour le cas regulier pour pouvoir faire une comparaison avec le cas logarithmique 
+                                   pour remplacer la mention du coefficent d'asymetrie(ligne 250)
+- Enlevé la colonne EAMed dans le tableu 3 (ligne 364 mais aussi son calcul 
+                                           fait dans le travail (code et data frame))
+- Garder la figure 3 avec Résiduals vs levarge mais retirer Cook's' (ligne 402)
+-Retirer les mentions de Cook's 
+- Changer le titre de la figure 3 ?
 - Rajouter le graphique Fitted vs Résiduals sans variables quadratique
-- Aprés le tableau 4  et avant la figure rajouter la figure3 
+- Aprés le tableau 4  et avant la figure 3 (ligne 402)  rajouter la figure3 
                   (colonne effets%) (tableau avec les 3 segments)
 - Ligne 434 : vérifier que le changement de EAMed-pct à EAM-test focntionne et donne la bonne valeur                         
 
 Notes de bas de page 
 -Les données prédite utilise l'année 2024 pour le calcul de l'âge)
-- Page 4 : RMSE = racine(sse1...) raisaon: SSE auagment lorsque le nombre de 
- paramétres augamnet donc biasé
+- Page 4 : RMSE = racine(sse ...) raisaon: SSE auagmente lorsque le nombre de 
+ paramétres augamente donc on choisi le RMSE
  
   
 - Notes pour le BALADO
--Commentaire  sur la centralissation( sur l'age(8) et le kilométrage
-                    (la valeur de 50000 est plus facile à interpreter')
--Mention de l'IA dans la centralisation'
+-Commentaire  sur la centralissation( sur l'age(8) et le kilométrage(50000)
+                    (la valeur de 50000 est plus facile à interpreter...')
+-Mention de l'IA dans la centralisation '
 - Lien log pour les résidus à la place de Box-cox : mentionner le fait
   qu'on aurait pus faire un GLM Gamma '
--Mentionner la règle de l'asymétrie et de l'entonoir
--Approfidissement sur la calidation croisé à 10 plis
+-Mentionner la règle de l'asymétrie et de l'entonoir pour les résidus et justifications pour les sigmas/ graphiques?
+-Approfidissement sur la validation croisé à 10 plis
+-Pousser sur le levier et l'influence
