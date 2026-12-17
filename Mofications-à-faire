@@ -1,0 +1,25 @@
+HTML
+- Remplacé milénisme par année de production* (lignes 209)
+- Lien log pour les résidu
+- Enlevé le tableau EAMed
+- Garder la figure 3 avec Résiduals vs levarge mais retirer Cook's'
+- Changer le titre d ela figure 3 ?
+- Rajouter le graphique Fitted vs Résiduals sans variables quadratique
+- Aprés le tableau 4  et avant la figure rajouter la figure3 
+                  (colonne effets%) (tableau avec les 3 segments)
+- Ligne 434 : vérifier que le changement de EAMed-pct à EAM-test focntionne et donne la bonne valeur                         
+
+Notes de bas de page 
+-Les données prédite utilise l'année 2024 pour le calcul de l'âge)
+- Page 4 : RMSE = racine(sse1...) raisaon: SSE auagment lorsque le nombre de 
+ paramétres augamnet donc biasé
+ 
+  
+- Notes pour le BALADO
+-Commentaire  sur la centralissation( sur l'age(8) et le kilométrage
+                    (la valeur de 50000 est plus facile à interpreter')
+-Mention de l'IA dans la centralisation'
+- Lien log pour les résidus à la place de Box-cox : mentionner le fait
+  qu'on aurait pus faire un GLM Gamma '
+-Mentionner la règle de l'asymétrie et de l'entonoir
+-Approfidissement sur la calidation croisé à 10 plis
