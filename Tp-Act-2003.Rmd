@@ -212,7 +212,7 @@ sans_hp <- is.na(donnees_avec_na_hp$hp)
 
 ```{r tab-nettoyage}
 kable(suivi_nettoyage[, c("Etape", "Retirees", "Conservees")],
-      caption = "Bilan séquentiel du nettoyage et du filtrage des observations",
+      caption = "Bilan du nettoyage et du filtrage des observations",
       col.names = c("Étape de traitement", "Retirées", "Conservées"),
       format.args = list(big.mark = " "))
 ```
@@ -223,7 +223,7 @@ kable(suivi_nettoyage[, c("Etape", "Retirees", "Conservees")],
 - **Valeurs extrêmes :** Une Maserati Quattroporte 2005 affichée à 2 950 000 \$ US a été écartée comme une erreur de saisie puisque cette valeur est trop élevée comparée aux autres valeurs de notre jeu de données . En revanche, les véhicules exotiques authentiques (ex. Porsche Carrera GT à 1 599 000 \$) ont été conservés et font l'objet d'une analyse d'influence à la section 5.
 - **Puissance manquante (`r sum(sans_hp)` annonces) :** Il s'agit de la perte d'effectif la plus importante. Ces annonces concernent des véhicules plus récents (millésime médian `r median(donnees_avec_na_hp$model_year[sans_hp])` contre `r median(donnees_avec_na_hp$model_year[!sans_hp])`) et plus coûteux (`r f(median(donnees_avec_na_hp$prix[sans_hp]), 0)` \$ contre `r f(median(donnees_avec_na_hp$prix[!sans_hp]), 0)` \$), dont la fiche technique décrit la cylindrée sans mentionner les chevaux-vapeur. Nous travaillons sur les cas complets ($n = `r f(n, 0)`$) et évaluons la sensibilité de nos conclusions à la section 6.
 - **Statut du titre (`clean_title`) :** Après filtrage, la modalité « Non déclaré » ne compte plus que `r sum(donnees_autos$titre == "NonDeclare")` observations ; cette variable est donc écartée du modèle principal par manque de puissance statistique.
-- **Centrage des variables :** Nous centrons l'âge à 8 ans, la distance à 50 000 milles (`km10 = 5`) et $\log(\text{HP})$ à 300 HP. Ce centrage n'affecte pas la qualité d'ajustement, mais rend les effets principaux de segment directement interprétables pour un véhicule type du marché en présence d'interactions.
+- **Centrage des variables :** Nous centrons l'âge à 8 ans, la distance à 50 000 milles (`km10 = 5`) et $\log(\text{HP})$ à 300 HP. Ce centrage n'affecte pas la qualité d'ajustement, mais rend les effets principaux de segment directement interprétables pour un véhicule type du marché en présence d'interactions. Nous approfondirons ce nouveau concept dans le balado explicatif.
 
 # Analyse exploratoire
 
@@ -262,7 +262,7 @@ for (item in liste_vars) {
 legend("topleft", names(palette_segments), col = palette_segments, pch = 16, bty = "n", cex = 0.8)
 ```
 
-Les courbes de lissage révèlent que la perte de valeur ralentit avec l'âge et avec le kilométrage : une relation purement linéaire sous-estimerait le prix des véhicules très âgés ou très kilométrés, ce qui motive l'ajout de termes quadratiques. À l'inverse, la relation entre $\log(\text{prix})$ et $\log(\text{HP})$ apparaît remarquablement linéaire (élasticité constante).
+Les courbes de lissage révèlent que la perte de valeur ralentit avec l'âge et avec le kilométrage : une relation purement linéaire sous-estimerait le prix des véhicules très âgés ou très kilométrés, ce qui motive l'ajout de termes quadratiques. À l'inverse, la relation entre $\log(\text{prix})$ et $\log(\text{HP})$ apparaît remarquablement linéaire.
 
 ```{r fig-cat, fig.height=2.8, fig.cap="Distribution de log(prix) selon les quatre variables catégorielles retenues."}
 par(mfrow = c(1, 4), mar = c(6, 4, 2, 1))
@@ -273,7 +273,7 @@ for (nom_var in c("segment", "carburant", "transmission", "accident")) {
 mediane_groupe <- function(nom_var) tapply(donnees_autos$prix, donnees_autos[[nom_var]], median)
 ```
 
-Les comparaisons univariées montrent des écarts bruts considérables : le prix médian atteint `r f(mediane_groupe("segment")["Luxe"], 0)` \$ dans le segment Luxe contre `r f(mediane_groupe("segment")["Generaliste"], 0)` \$ chez les Généralistes, `r f(mediane_groupe("carburant")["Electrique"], 0)` \$ pour les véhicules électriques, et `r f(mediane_groupe("accident")["Oui"], 0)` \$ pour un véhicule accidenté contre `r f(mediane_groupe("accident")["Non"], 0)` \$ sans accident. Toutefois, ces effets sont **confondus** (par exemple, les véhicules accidentés sont également plus vieux). La régression multiple est indispensable pour isoler l'effet propre de chaque facteur.
+En comparant les groupes un à un nous abservons que : le prix médian atteint `r f(mediane_groupe("segment")["Luxe"], 0)` \$ dans le segment Luxe contre `r f(mediane_groupe("segment")["Generaliste"], 0)` \$ chez les Généralistes, `r f(mediane_groupe("carburant")["Electrique"], 0)` \$ pour les véhicules électriques, et `r f(mediane_groupe("accident")["Oui"], 0)` \$ pour un véhicule accidenté contre `r f(mediane_groupe("accident")["Non"], 0)` \$ sans accident. Toutefois, ces effets sont **confondus** (par exemple, les véhicules accidentés sont également plus vieux). La régression multiple est indispensable pour isoler l'effet propre de chaque facteur.
 
 # Transformation de la réponse
 
@@ -352,7 +352,7 @@ ajustements <- lapply(liste_formules, lm, data = donnees_autos)
 anova_emboites <- anova(ajustements$M1, ajustements$M2, ajustements$M3, ajustements$M4)
 ```
 
-Notre stratégie de modélisation progresse par étapes justifiées : **M1** inclut uniquement les prédicteurs continus ; **M2** ajoute les quatre variables catégorielles ; **M3** intègre les termes quadratiques sur l'âge et le kilométrage pour corriger la courbure observée lors de l'exploration ; **M4** introduit les interactions `âge × segment` et `log(HP) × segment` afin de répondre à notre seconde question de recherche. Trois variantes testent la robustesse de ce choix : **M4b** ajoute l'interaction `kilométrage × segment`, **M4c** ajoute un terme cubique sur l'âge, et **M5** remplace les 3 segments par les `r nlevels(donnees_autos$marque_detail)` marques individuelles. Pour éviter le surapprentissage, une observation sur cinq ($n_{\text{test}} = `r nrow(ech_test)`$) est réservée à l'évaluation finale, tandis que les `r f(nrow(ech_train), 0)` restantes servent à l'estimation et à une validation croisée à 10 plis.
+Nous construisons nos modèles en progressant par étape : **M1** inclut uniquement les prédicteurs continus ; **M2** ajoute les quatre variables catégorielles ; **M3** intègre les termes quadratiques sur l'âge et le kilométrage pour corriger la courbure observée lors de l'exploration ; **M4** introduit les interactions `âge × segment` et `log(HP) × segment` afin de répondre à notre seconde question de recherche. Trois variantes testent la robustesse de ce choix : **M4b** ajoute l'interaction `kilométrage × segment`, **M4c** ajoute un terme cubique sur l'âge, et **M5** remplace les 3 segments par les `r nlevels(donnees_autos$marque_detail)` marques individuelles. Pour éviter le surapprentissage, une observation sur cinq ($n_{\text{test}} = `r nrow(ech_test)`$) est réservée à l'évaluation finale, tandis que les `r f(nrow(ech_train), 0)` restantes servent à l'estimation et à une validation croisée à 10 plis. Dans le balado explicatif, nous approfondirons sur la validation croisée à 10 plis.
 
 ```{r tab-comp}
 kable(comparaison, digits = c(0, 0, 3, 1, 1, 3, 3, 0, 1),
@@ -362,9 +362,9 @@ kable(comparaison, digits = c(0, 0, 3, 1, 1, 3, 3, 0, 1),
                     "RMSE test", "EAM test ($)", "EAMéd. test (%)"))
 ```
 
-Les tests $F$ séquentiels confirment que chaque ajout de M1 à M4 est hautement significatif (passage de M3 à M4 : $F = `r f(anova_emboites$F[4], 1)`$, $p < 0,001$). **Nous retenons le modèle M4 comme modèle final.** Il améliore sensiblement l'erreur de prédiction hors échantillon par rapport à M1–M3 tout en demeurant parcimonieux (17 paramètres). Bien que le BIC favorise légèrement M4c, le terme cubique est principalement dicté par les `r f(100 * mean(donnees_autos$age > 20), 0)` % de véhicules de plus de 20 ans (marché de collection très hétérogène) et n'améliore pas la RMSE en validation croisée. Quant à M5, l'utilisation de 43 paramètres dégrade fortement le BIC sans améliorer la précision sur l'échantillon test, démontrant que notre regroupement en 3 segments capture l'essentiel de l'effet marque.
+Les tests de  $F$  partiel confirment que chaque ajout de M1 à M4 est hautement significatif (passage de M3 à M4 : $F = `r f(anova_emboites$F[4], 1)`$, $p < 0,001$). **Nous retenons le modèle M4 comme modèle final.** Il améliore sensiblement l'erreur de prédiction hors échantillon par rapport à M1–M3 tout en demeurant parcimonieux (17 paramètres). Bien que le BIC favorise légèrement M4c, le terme cubique est principalement dicté par les `r f(100 * mean(donnees_autos$age > 20), 0)` % de véhicules de plus de 20 ans (marché de collection très hétérogène) et n'améliore pas la RMSE en validation croisée. Quant à M5, l'utilisation de 43 paramètres dégrade fortement le BIC sans améliorer la précision sur l'échantillon test, démontrant que notre regroupement en 3 segments (voir tableau 3) capture l'essentiel de l'effet de la marque.
 
-**Codage des variables catégorielles.** R utilise par défaut un codage par variables indicatrices (*treatment contrasts*) avec comme catégories de référence : *Généraliste*, *Essence*, *Automatique* et *Sans accident*. Un changement de catégorie de référence modifie l'interprétation des paramètres mais laisse les valeurs prédites strictement inchangées :
+**Codage des variables catégorielles.** Nous utilisons des variables indicatrices pour coder les vairables catégoriellesavec comme catégorie de référence : *Généraliste*, *Essence*, *Automatique* et *Sans accident*. Un changement de catégorie de référence modifie l'interprétation des paramètres mais laisse les valeurs prédites inchangées :
 
 ```{r reference}
 donnees_ref_premium <- donnees_autos
@@ -373,9 +373,7 @@ modele_ref_premium <- lm(liste_formules$M4, data = donnees_ref_premium)
 
 modele_final <- ajustements$M4
 beta <- coef(modele_final)
-```
-
-En prenant *Premium* comme référence, l'écart maximal entre les prédictions des deux paramétrisations est nul à la précision machine près (`r format(max(abs(fitted(modele_final) - fitted(modele_ref_premium))), digits = 2)`). Le coefficient associé à *Luxe* devient alors `r f(coef(modele_ref_premium)["segmentLuxe"], 4)`, ce qui correspond exactement à la différence `r f(beta["segmentLuxe"], 4)` $-$ `r f(beta["segmentPremium"], 4)` (écart entre *Luxe* et *Premium*).
+``` 
 
 # Modèle final et diagnostics
 
@@ -420,9 +418,9 @@ modele_sans_top10 <- lm(liste_formules$M4, data = donnees_autos[-top10_cook, ])
 ```
 
 - **Linéarité :** Le graphique des résidus en fonction des valeurs ajustées ne montre plus aucune courbure résiduelle, confirmant que les termes quadratiques sur l'âge et la distance suffisent à linéariser la relation.
-- **Homoscédasticité :** L'hypothèse de variance constante est rejetée par le test de Breusch-Pagan ($\text{BP} = `r f(test_bp$statistic)`$, `r test_bp$parameter` ddl, $p < 0,001$). L'écart-type des résidus passe de `r f(sd_par_age[1], 2)` pour les véhicules récents (0–3 ans) à `r f(sd_par_age[4], 2)` au-delà de 15 ans, car l'état mécanique et la rareté (non observés) deviennent déterminants avec l'âge. *Action corrective :* nous utilisons les erreurs-types robustes à l'hétéroscédasticité de type **HC3** pour toute l'inférence ; sous cette correction, seule l'interaction `âge × Luxe` cesse d'être statistiquement significative.
-- **Normalité des erreurs :** Le diagramme quantile-quantile indique un ajustement satisfaisant au centre de la distribution, mais des queues plus lourdes que la loi normale (`r sum(abs(residus_stud) > 3)` résidus studentisés excèdent 3 en valeur absolue, contre `r f(n * 2 * pnorm(-3))` attendus). Grâce au théorème central limite ($n = `r f(n, 0)`$), les tests sur les coefficients restent valides, mais les intervalles de prédiction paramétriques peuvent manquer de précision aux extrêmes.
-- **Multicolinéarité :** Sur le modèle additif M3, les facteurs d'inflation de la variance généralisés (GVIF) demeurent faibles : au maximum `r f(max(vif_m3[, "GVIF"]))` pour l'âge et la distance, et inférieurs à `r f(max(vif_m3[c("segment", "carburant", "transmission", "accident"), "GVIF"]), 2)` pour toutes les variables catégorielles.
+- **Homoscédasticité :** L'hypothèse de variance constante est rejetée.L'écart-type des résidus passe de `r f(sd_par_age[1], 2)` pour les véhicules récents (0–3 ans) à `r f(sd_par_age[4], 2)` au-delà de 15 ans, car l'état mécanique et la rareté (non observés) deviennent déterminants avec l'âge. *Action corrective :* nous utilisons les erreurs-types robustes à l'hétéroscédasticité de type **HC3** ( sans upposer une variance des erreurs constante) pour toute l'inférence ; sous cette correction, seule l'interaction `âge × Luxe` cesse d'être statistiquement significative.
+- **Normalité des erreurs :** Le diagramme quantile-quantile indique un ajustement satisfaisant au centre de la distribution, mais des queues plus lourdes que celle de la loi normale . Grâce au théorème central limite ($n = `r f(n, 0)`$), les tests sur les coefficients restent valides. Par contre, les intervalles de prédiction peuves être moins précis pour les cas extrêmes.
+- **Multicolinéarité :** Sur le modèle M3, les facteurs d'inflation de la variance généralisés (GVIF) demeurent faibles : au maximum `r f(max(vif_m3[, "GVIF"]))` pour l'âge et la distance, et inférieurs à `r f(max(vif_m3[c("segment", "carburant", "transmission", "accident"), "GVIF"]), 2)` pour toutes les variables catégorielles.
 - **Leviers et influence :** Bien que `r sum(leviers > 2 * nb_params / n)` observations dépassent le seuil usuel de levier $2p/n$, la distance de Cook maximale n'atteint que `r f(max(dist_cook), 2)` (correspondant à une `r donnees_autos$brand[top10_cook[1]]` `r donnees_autos$model[top10_cook[1]]` `r donnees_autos$model_year[top10_cook[1]]` de collection). Lorsqu'on retire les 10 observations les plus influentes, les coefficients de l'âge, du kilométrage et des accidents demeurent stables, mais la prime associée au segment *Luxe* passe de `r f(beta["segmentLuxe"], 3)` à `r f(coef(modele_sans_top10)["segmentLuxe"], 3)`. Les estimations propres au segment de luxe sont donc sensibles à quelques véhicules exceptionnels.
 
 ```{r prediction}
