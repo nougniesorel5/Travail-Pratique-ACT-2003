@@ -14,9 +14,9 @@ HTML
 - Ligne 434 : vérifier que le changement de EAMed-pct à EAM-test focntionne et donne la bonne valeur -- ok, donne 9029$                       
 
 Notes de bas de page 
--Les données prédite utilise l'année 2024 pour le calcul de l'âge)
+-Les données prédite utilise l'année 2024 pour le calcul de l'âge) -- ok
 - Page 4 : RMSE = racine(sse ...) raisaon: SSE auagmente lorsque le nombre de 
- paramétres augamente donc on choisi le RMSE
+ paramétres augamente donc on choisi le RMSE -- ok
  
   
 - Notes pour le BALADO
@@ -28,3 +28,8 @@ Notes de bas de page
 -Mentionner la règle de l'asymétrie et de l'entonoir pour les résidus et justifications pour les sigmas/ graphiques?
 -Approfidissement sur la validation croisé à 10 plis
 -Pousser sur le levier et l'influence
+
+Si on check les critères de corrections pour la vidéo on a : 
+- Compréhension de la problématique, des données et du modèle (en gros pq M4, comment on est arrivé à cette conclusion là, pq pas un des modèles avec un R2 ajusté plus gros, etc.)
+- Discussion critique (c'est quoi qui n'a pas marché? on pourrait parler du fait quon a dû enlever bcp de data à cause des valeurs manquantes de HP, pq c'est inquiétant dans un modèle, q pas un GLM gamma avec un lien log, pq le centrage, etc.)
+- Réflexion sur l'IA (méthodes qu'on a vu hors du cours et qui ne sont pas expliquées, on doit aller chercher, vérifier la pertinence et les calculs)
