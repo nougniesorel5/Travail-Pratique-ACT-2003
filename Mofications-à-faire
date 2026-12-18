@@ -1,17 +1,17 @@
 HTML
-- Remplacé milénisme par année de production* (lignes 209 et autres)
+- Remplacé milénisme par année de production* (lignes 209 et autres) ok
 - Expliquer Lien log pour les résidus
 -Ajoute graphique pour le cas regulier pour pouvoir faire une comparaison avec le cas logarithmique 
                                    pour remplacer la mention du coefficent d'asymetrie(ligne 250)
 - Enlevé la colonne EAMed dans le tableu 3 (ligne 364 mais aussi son calcul 
-                                           fait dans le travail (code et data frame))
-- Garder la figure 3 avec Résiduals vs levarge mais retirer Cook's' (ligne 402)
--Retirer les mentions de Cook's 
+                                           fait dans le travail (code et data frame)) ok
+- Garder la figure 3 avec Résiduals vs levarge mais retirer Cook's' (ligne 402) ok
+-Retirer les mentions de Cook's ok
 - Changer le titre de la figure 3 ?
 - Rajouter le graphique Fitted vs Résiduals sans variables quadratique
 - Aprés le tableau 4  et avant la figure 3 (ligne 402)  rajouter la figure3 
                   (colonne effets%) (tableau avec les 3 segments)
-- Ligne 434 : vérifier que le changement de EAMed-pct à EAM-test focntionne et donne la bonne valeur                         
+- Ligne 434 : vérifier que le changement de EAMed-pct à EAM-test focntionne et donne la bonne valeur  ok, donne 9029$                       
 
 Notes de bas de page 
 -Les données prédite utilise l'année 2024 pour le calcul de l'âge)
