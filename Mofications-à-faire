@@ -1,13 +1,13 @@
 HTML
-- Remplacé milénisme par année de production* (lignes 209 et autres) ok
-- Expliquer Lien log pour les résidus
+- Remplacé milénisme par année de production* (lignes 209 et autres) -- ok
+- Expliquer Lien log pour les résidus -- je pense que c ok de l'avoir expliqué pour le prix pcq au final ça revient à expliquer la même chose.
 -Ajoute graphique pour le cas regulier pour pouvoir faire une comparaison avec le cas logarithmique 
-                                   pour remplacer la mention du coefficent d'asymetrie(ligne 250)
+                                   pour remplacer la mention du coefficent d'asymetrie(ligne 250) -- ok, à voir si on enlève le coeff d'asymétrie.
 - Enlevé la colonne EAMed dans le tableu 3 (ligne 364 mais aussi son calcul 
-                                           fait dans le travail (code et data frame)) ok
-- Garder la figure 3 avec Résiduals vs levarge mais retirer Cook's' (ligne 402) ok
--Retirer les mentions de Cook's ok
-- Changer le titre de la figure 3 ?
+                                           fait dans le travail (code et data frame)) -- ok
+- Garder la figure 3 avec Résiduals vs levarge mais retirer Cook's' (ligne 402) -- ok
+-Retirer les mentions de Cook's -- ok
+- Changer le titre de la figure 3 -- c'est vraiment plus le mot "influence" que j'enleverai... à voir
 - Rajouter le graphique Fitted vs Résiduals sans variables quadratique
 - Aprés le tableau 4  et avant la figure 3 (ligne 402)  rajouter la figure3 
                   (colonne effets%) (tableau avec les 3 segments)
