@@ -11,6 +11,7 @@ fontsize: 12pt
 header-includes:
   - \usepackage{fvextra}
   - \DefineVerbatimEnvironment{Highlighting}{Verbatim}{breaklines,commandchars=\\\{\},fontsize=\small}
+  - \AtBeginDocument{\renewcommand{\tablename}{Tableau}}
 ---
 
 \begin{titlepage}
@@ -290,6 +291,24 @@ legend("topleft", names(palette_segments), col = palette_segments, pch = 16, bty
 
 Les courbes de lissage révèlent que la perte de valeur ralentit avec l'âge et avec le kilométrage : une relation purement linéaire sous-estimerait le prix des véhicules très âgés ou très kilométrés, ce qui motive l'ajout de termes quadratiques. À l'inverse, la relation entre $\log(\text{prix})$ et $\log(\text{HP})$ apparaît remarquablement linéaire.
 
+```{r tab-effectifs}
+# IA : Claude (Anthropic) a propose ce bloc (tableau des effectifs par modalite, a la suite
+# de la remarque de l'auxiliaire sur les effectifs). Verification : effectifs compares a table().
+vars_cat <- c(Segment = "segment", Carburant = "carburant",
+              Transmission = "transmission", Accident = "accident")
+effectifs <- do.call(rbind, lapply(names(vars_cat), function(nom) {
+  tab <- table(donnees_autos[[vars_cat[nom]]])
+  data.frame(Variable = c(nom, rep("", length(tab) - 1)), Modalite = names(tab),
+             n = as.integer(tab), Pct = 100 * as.numeric(tab) / n)
+}))
+kable(effectifs, digits = 1, row.names = FALSE, format = "latex", booktabs = TRUE, linesep = "",
+      caption = "Effectifs des modalités des variables catégorielles (échantillon final)",
+      col.names = c("Variable", "Modalité (référence en premier)", "n", "%"))
+# Fin du bloc aide par IA
+```
+
+Après regroupement, chaque modalité conserve au moins `r min(effectifs$n)` observations, ce qui suffit pour estimer son coefficient de façon stable. Les modalités trop rares ont été retirées ou regroupées en amont (hydrogène, titre non déclaré, marques individuelles remplacées par trois segments).
+
 ```{r fig-cat, fig.height=2.8, fig.cap="Distribution de log(prix) selon les quatre variables catégorielles retenues."}
 par(mfrow = c(1, 4), mar = c(6, 4, 2, 1))
 for (nom_var in c("segment", "carburant", "transmission", "accident")) {
@@ -387,7 +406,7 @@ kable(comparaison, digits = c(0, 0, 3, 1, 1, 3, 3, 0),
                     "RMSE test", "EAM test ($)"))
 ```
 
-Les tests de  $F$  partiel confirment que chaque ajout de M1 à M4 est hautement significatif (passage de M3 à M4 : $F = `r f(anova_emboites$F[4], 1)`$, $p < 0,001$). **Nous retenons le modèle M4 comme modèle final.** Il améliore sensiblement l'erreur de prédiction hors échantillon par rapport à M1–M3 tout en demeurant parcimonieux (17 paramètres). Bien que le BIC favorise légèrement M4c, le terme cubique est principalement dicté par les `r f(100 * mean(donnees_autos$age > 20), 0)` % de véhicules de plus de 20 ans (marché de collection très hétérogène) et n'améliore pas la RMSE en validation croisée. Quant à M5, l'utilisation de 43 paramètres dégrade fortement le BIC sans améliorer la précision sur l'échantillon test, démontrant que notre regroupement en 3 segments (voir tableau 3) capture l'essentiel de l'effet de la marque.
+Les tests de  $F$  partiel confirment que chaque ajout de M1 à M4 est hautement significatif (passage de M3 à M4 : $F = `r f(anova_emboites$F[4], 1)`$, $p < 0,001$). **Nous retenons le modèle M4 comme modèle final.** Il améliore sensiblement l'erreur de prédiction hors échantillon par rapport à M1–M3 tout en demeurant parcimonieux (17 paramètres). Bien que le BIC favorise légèrement M4c, le terme cubique est principalement dicté par les `r f(100 * mean(donnees_autos$age > 20), 0)` % de véhicules de plus de 20 ans (marché de collection très hétérogène) et n'améliore pas la RMSE en validation croisée. Quant à M5, l'utilisation de 43 paramètres dégrade fortement le BIC sans améliorer la précision sur l'échantillon test, démontrant que notre regroupement en 3 segments (voir tableau 4) capture l'essentiel de l'effet de la marque.
 
 **Codage des variables catégorielles.** Nous utilisons des variables indicatrices pour coder les vairables catégoriellesavec comme catégorie de référence : *Généraliste*, *Essence*, *Automatique* et *Sans accident*. Un changement de catégorie de référence modifie l'interprétation des paramètres mais laisse les valeurs prédites inchangées :
 
