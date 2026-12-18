@@ -8,10 +8,10 @@ HTML
 - Garder la figure 3 avec Résiduals vs levarge mais retirer Cook's' (ligne 402) -- ok
 -Retirer les mentions de Cook's -- ok
 - Changer le titre de la figure 3 -- c'est vraiment plus le mot "influence" que j'enleverai... à voir
-- Rajouter le graphique Fitted vs Résiduals sans variables quadratique
+- Rajouter le graphique Fitted vs Résiduals sans variables quadratique -- jspu si c'est vraiment nécessaire... à voir
 - Aprés le tableau 4  et avant la figure 3 (ligne 402)  rajouter la figure3 
-                  (colonne effets%) (tableau avec les 3 segments)
-- Ligne 434 : vérifier que le changement de EAMed-pct à EAM-test focntionne et donne la bonne valeur  ok, donne 9029$                       
+                  (colonne effets%) (tableau avec les 3 segments) -- ok
+- Ligne 434 : vérifier que le changement de EAMed-pct à EAM-test focntionne et donne la bonne valeur -- ok, donne 9029$                       
 
 Notes de bas de page 
 -Les données prédite utilise l'année 2024 pour le calcul de l'âge)
