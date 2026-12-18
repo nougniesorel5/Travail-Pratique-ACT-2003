@@ -247,7 +247,30 @@ asymetrie <- function(x) mean((x - mean(x))^3) / sd(x)^3
 mat_cor <- cor(cbind(donnees_autos$log_prix, donnees_autos$age, donnees_autos$km10, log(donnees_autos$hp)))
 ```
 
-La distribution du prix brut présente une forte asymétrie à droite (coefficient d'asymétrie de `r f(asymetrie(donnees_autos$prix))`), tirée par les véhicules de prestige ; le passage au logarithme corrige cette asymétrie (`r f(asymetrie(donnees_autos$log_prix), 2)`). Sur l'échelle logarithmique, le prix est fortement corrélé à l'âge ($r = `r f(mat_cor[1, 2], 2)`$), au kilométrage ($r = `r f(mat_cor[1, 3], 2)`$) et à $\log(\text{HP})$ ($r = `r f(mat_cor[1, 4], 2)`$). L'âge et le kilométrage affichent une corrélation modérée entre eux ($r = `r f(mat_cor[2, 3], 2)`$).
+La distribution du prix brut présente une forte asymétrie à droite (coefficient d'asymétrie de `r f(asymetrie(donnees_autos$prix))`), tirée par les véhicules de prestige ; le passage au logarithme corrige cette asymétrie (`r f(asymetrie(donnees_autos$log_prix), 2)`), comme le montre la figure 1. Sur l'échelle logarithmique, le prix est fortement corrélé à l'âge ($r = `r f(mat_cor[1, 2], 2)`$), au kilométrage ($r = `r f(mat_cor[1, 3], 2)`$) et à $\log(\text{HP})$ ($r = `r f(mat_cor[1, 4], 2)`$). L'âge et le kilométrage affichent une corrélation modérée entre eux ($r = `r f(mat_cor[2, 3], 2)`$).
+
+```{r fig-asymetrie, fig.height=3, fig.cap="Distribution du prix affiché avant (à gauche) et après (à droite) la transformation logarithmique. Trait plein rouge : moyenne ; trait pointillé rouge : médiane ; tirets sous l'axe : annonces de plus de 200 000 \\$."}
+# IA : Claude (Anthropic) a propose ce bloc (histogrammes du prix brut et du log du prix),
+# dans le meme style que les figures 2 et 3. Verification : comparaison avec les asymetries calculees.
+par(mfrow = c(1, 2), mar = c(4, 4, 2, 1), cex = 0.83)
+
+# Prix brut (en milliers de dollars) : longue queue à droite
+hist(donnees_autos$prix / 1000, breaks = seq(0, max(donnees_autos$prix) / 1000 + 25, by = 25),
+     col = "grey85", main = "prix", xlab = "Prix affiché (milliers de $)", ylab = "Nombre d'annonces")
+abline(v = mean(donnees_autos$prix) / 1000, col = "firebrick", lwd = 2)
+abline(v = median(donnees_autos$prix) / 1000, col = "firebrick", lwd = 2, lty = 2)
+# Les annonces de plus de 200 000 $ sont trop rares pour paraître dans les barres : on les marque sous l'axe
+rug(donnees_autos$prix[donnees_autos$prix > 2e5] / 1000, col = "firebrick")
+
+# Log du prix : distribution presque symétrique
+hist(donnees_autos$log_prix, breaks = 40, col = "grey85",
+     main = "log(prix)", xlab = "log(prix)", ylab = "Nombre d'annonces")
+abline(v = mean(donnees_autos$log_prix), col = "firebrick", lwd = 2)
+abline(v = median(donnees_autos$log_prix), col = "firebrick", lwd = 2, lty = 2)
+# Fin du bloc aide par IA
+```
+
+À gauche, la quasi-totalité des annonces est tassée sous 100 000 \$, alors que quelques voitures de prestige étirent l'axe jusqu'à `r f(max(donnees_autos$prix) / 1e6, 1)` M\$ ; la moyenne (`r f(mean(donnees_autos$prix), 0)` \$) est tirée bien au-dessus de la médiane (`r f(median(donnees_autos$prix), 0)` \$). À droite, après le passage au logarithme, la distribution devient presque symétrique et la moyenne rejoint la médiane.
 
 ```{r fig-quant, fig.height=3, fig.cap="Relation entre log(prix) et les variables quantitatives par segment (lissage LOWESS en rouge)."}
 par(mfrow = c(1, 3), mar = c(4, 4, 1, 1))
@@ -399,10 +422,43 @@ kable(tableau_coefs, digits = c(4, 4, 4, 3, 1),
       col.names = c("Estimation", "É.-T. MCO", "É.-T. HC3", "Valeur p (HC3)", "Effet (%)"))
 ```
 
-```{r fig-diag, fig.height=6, fig.cap="Graphiques diagnostiques des résidus et de l'influence pour le modèle M4."}
+```{r fig-diag, fig.height=6, fig.cap="Graphiques diagnostiques des résidus et de l'influence pour le modèle M4 (en rouge : lissage LOWESS ; trait pointillé vertical : seuil de levier 2p/n ; les numéros identifient les 3 plus grands résidus standardisés)."}
 par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))
-plot(modele_final, which = c(1, 2, 3, 5), pch = 16, cex = 0.3, col = adjustcolor("black", 0.4),
-     cook.levels = numeric(0))  # 4e graphique sans les courbes de contour
+# IA : Claude (Anthropic) a reecrit ces 4 graphiques a la main pour avoir les titres et les axes
+# en francais (plot.lm ne permet pas de traduire les axes). Verification : comparaison avec plot(modele_final).
+valeurs_ajustees <- fitted(modele_final)
+res_std_graph    <- rstandard(modele_final)
+lev_graph        <- hatvalues(modele_final)
+couleur_points   <- adjustcolor("black", 0.4)
+
+# 1. Résidus en fonction des valeurs ajustées (linéarité)
+plot(valeurs_ajustees, resid(modele_final), pch = 16, cex = 0.3, col = couleur_points,
+     main = "Résidus vs valeurs ajustées", xlab = "Valeurs ajustées", ylab = "Résidus")
+abline(h = 0, lty = 3, col = "grey40")
+ajouter_lowess(valeurs_ajustees, resid(modele_final))
+
+# 2. Diagramme quantile-quantile (normalité)
+qqnorm(res_std_graph, pch = 16, cex = 0.3, col = couleur_points,
+       main = "Diagramme quantile-quantile", xlab = "Quantiles théoriques",
+       ylab = "Résidus standardisés")
+qqline(res_std_graph, lty = 3, col = "grey40")
+
+# 3. Échelle-position (homoscédasticité)
+plot(valeurs_ajustees, sqrt(abs(res_std_graph)), pch = 16, cex = 0.3, col = couleur_points,
+     main = "Échelle-position", xlab = "Valeurs ajustées",
+     ylab = expression(sqrt("|résidus standardisés|")))
+ajouter_lowess(valeurs_ajustees, sqrt(abs(res_std_graph)))
+
+# 4. Résidus standardisés en fonction du levier
+plot(lev_graph, res_std_graph, pch = 16, cex = 0.3, col = couleur_points,
+     main = "Résidus standardisés vs levier", xlab = "Levier", ylab = "Résidus standardisés")
+abline(h = 0, lty = 3, col = "grey40")
+abline(v = 2 * length(coef(modele_final)) / nrow(donnees_autos), lty = 3, col = "grey40")
+ajouter_lowess(lev_graph, res_std_graph)
+plus_grands_res <- order(-abs(res_std_graph))[1:3]
+text(lev_graph[plus_grands_res], res_std_graph[plus_grands_res], labels = plus_grands_res,
+     pos = 4, cex = 0.7)
+# Fin du bloc aide par IA
 
 # Calcul des indicateurs diagnostiques standards
 test_bp <- bptest(modele_final)
