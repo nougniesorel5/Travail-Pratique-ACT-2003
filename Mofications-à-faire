@@ -31,5 +31,5 @@ Notes de bas de page
 
 Si on check les critères de corrections pour la vidéo on a : 
 - Compréhension de la problématique, des données et du modèle (en gros pq M4, comment on est arrivé à cette conclusion là, pq pas un des modèles avec un R2 ajusté plus gros, etc.)
-- Discussion critique (c'est quoi qui n'a pas marché? on pourrait parler du fait quon a dû enlever bcp de data à cause des valeurs manquantes de HP, pq c'est inquiétant dans un modèle, q pas un GLM gamma avec un lien log, pq le centrage, etc.)
+- Discussion critique (c'est quoi qui n'a pas marché? on pourrait parler du fait quon a dû enlever bcp de data à cause des valeurs manquantes de HP, pq c'est inquiétant dans un modèle (target encoding), q pas un GLM gamma avec un lien log, pq le centrage, etc.)
 - Réflexion sur l'IA (méthodes qu'on a vu hors du cours et qui ne sont pas expliquées, on doit aller chercher, vérifier la pertinence et les calculs)
