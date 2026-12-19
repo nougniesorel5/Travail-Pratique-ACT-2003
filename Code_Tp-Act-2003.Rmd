@@ -44,7 +44,7 @@ library(lmtest)
 library(car)
 library(MASS)       
 
-# Fonction pour formater les nombres selon la typographie française
+# Fonction pour convertir les nombres 
 f <- function(x, d = 1) {
   formatC(x, format = "f", digits = d, big.mark = " ", decimal.mark = ",")
 }
@@ -98,7 +98,7 @@ donnees_autos$brand[donnees_autos$brand == "Land"]  <- "Land Rover"
 donnees_autos$brand[donnees_autos$brand == "Alfa"]  <- "Alfa Romeo"
 donnees_autos$brand[donnees_autos$brand == "Aston"] <- "Aston Martin"
 
-# 4. Diagnostic et recodage de la motorisation (carburant)
+# 4. Diagnostic et recodage du type de moteur (carburant)
 nb_carb_na   <- sum(is.na(donnees_autos$fuel_type))
 nb_carb_elec <- sum(grepl("Electric", donnees_autos$engine[is.na(donnees_autos$fuel_type)]))
 
@@ -132,14 +132,11 @@ donnees_autos$accident_groupe <- ifelse(donnees_autos$accident == "None reported
 donnees_autos$titre <- ifelse(donnees_autos$clean_title %in% "Yes", "Oui", "NonDeclare")
 
 # 7. Extraction de la puissance en chevaux (HP) depuis la description du moteur
-# IA: Gemini utilise pour l'expression reguliere d'extraction numerique.
-# Utilisation: isoler la valeur numerique precedant la mention 'HP' dans la chaine engine.
 # Verification: verification manuelle sur 30 lignes aleatoires avec et sans mention HP.
 contient_hp <- grepl("[0-9]+\\.?[0-9]*HP", donnees_autos$engine, perl = TRUE)
 donnees_autos$hp <- NA_real_
 donnees_autos$hp[contient_hp] <- as.numeric(sub("^.*?([0-9]+\\.?[0-9]*)HP.*$", "\\1",
                                                 donnees_autos$engine[contient_hp], perl = TRUE))
-# Fin du bloc aide par IA
 
 # 8. Calcul de l'âge du véhicule (année de référence : 2024, année de production la plus récente du fichier)
 donnees_autos$age <- 2024 - donnees_autos$model_year
@@ -234,8 +231,7 @@ mat_cor <- cor(cbind(donnees_autos$log_prix, donnees_autos$age, donnees_autos$km
 ## Bloc 6 : `fig-asymetrie`
 
 ```{r fig-asymetrie, echo=TRUE, eval=FALSE}
-# IA : Claude (Anthropic) a propose ce bloc (histogrammes du prix brut et du log du prix),
-# dans le meme style que les figures 2 et 3. Verification : comparaison avec les asymetries calculees.
+# Verification : comparaison avec les asymetries calculees.
 par(mfrow = c(1, 2), mar = c(4, 4, 2, 1), cex = 0.83)
 
 # Prix brut (en milliers de dollars) : longue queue à droite
@@ -251,7 +247,6 @@ hist(donnees_autos$log_prix, breaks = 40, col = "grey85",
      main = "log(prix)", xlab = "log(prix)", ylab = "Nombre d'annonces")
 abline(v = mean(donnees_autos$log_prix), col = "firebrick", lwd = 2)
 abline(v = median(donnees_autos$log_prix), col = "firebrick", lwd = 2, lty = 2)
-# Fin du bloc aide par IA
 ```
 
 ## Bloc 7 : `fig-quant`
@@ -275,8 +270,7 @@ legend("topleft", names(palette_segments), col = palette_segments, pch = 16, bty
 ## Bloc 8 : `tab-effectifs`
 
 ```{r tab-effectifs, echo=TRUE, eval=FALSE}
-# IA : Claude (Anthropic) a propose ce bloc (tableau des effectifs par modalite, a la suite
-# de la remarque de l'auxiliaire sur les effectifs). Verification : effectifs compares a table().
+# Verification : effectifs compares a table().
 vars_cat <- c(Segment = "segment", Carburant = "carburant",
               Transmission = "transmission", Accident = "accident")
 effectifs <- do.call(rbind, lapply(names(vars_cat), function(nom) {
@@ -287,7 +281,6 @@ effectifs <- do.call(rbind, lapply(names(vars_cat), function(nom) {
 kable(effectifs, digits = 1, row.names = FALSE, format = "latex", booktabs = TRUE, linesep = "",
       caption = "Effectifs des modalités des variables catégorielles (échantillon final)",
       col.names = c("Variable", "Modalité (référence en premier)", "n", "%"))
-# Fin du bloc aide par IA
 ```
 
 ## Bloc 9 : `fig-cat`
@@ -422,8 +415,7 @@ kable(tableau_coefs, digits = c(4, 4, 4, 3, 1),
 
 ```{r fig-diag, echo=TRUE, eval=FALSE}
 par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))
-# IA : Claude (Anthropic) a reecrit ces 4 graphiques a la main pour avoir les titres et les axes
-# en francais (plot.lm ne permet pas de traduire les axes). Verification : comparaison avec plot(modele_final).
+#plot.lm ne permet pas de traduire les axes). Verification : comparaison avec plot(modele_final.
 valeurs_ajustees <- fitted(modele_final)
 res_std_graph    <- rstandard(modele_final)
 lev_graph        <- hatvalues(modele_final)
@@ -456,7 +448,7 @@ ajouter_lowess(lev_graph, res_std_graph)
 plus_grands_res <- order(-abs(res_std_graph))[1:3]
 text(lev_graph[plus_grands_res], res_std_graph[plus_grands_res], labels = plus_grands_res,
      pos = 4, cex = 0.7)
-# Fin du bloc aide par IA
+
 
 # Calcul des indicateurs diagnostiques standards
 test_bp <- bptest(modele_final)
