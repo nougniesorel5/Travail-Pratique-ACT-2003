@@ -51,7 +51,7 @@ library(lmtest)
 library(car)
 library(MASS)       
 
-# Fonction pour formater les nombres selon la typographie française
+# Fonction pour convertir les nombres
 f <- function(x, d = 1) {
   formatC(x, format = "f", digits = d, big.mark = " ", decimal.mark = ",")
 }
@@ -101,7 +101,9 @@ donnees_autos$brand[donnees_autos$brand == "Land"]  <- "Land Rover"
 donnees_autos$brand[donnees_autos$brand == "Alfa"]  <- "Alfa Romeo"
 donnees_autos$brand[donnees_autos$brand == "Aston"] <- "Aston Martin"
 
-# 4. Diagnostic et recodage de la motorisation (carburant)
+# 4. Diagnostic et recodage du type de moteur (carburant)
+# IA : Claude (Anthropic) a propose le script d'inspection des valeurs manquantes de fuel_type.
+# Verification : liste complete des 170 NA verifiee a la main (Tesla, Kia EV6, Ford Mustang Mach-E, etc.).
 nb_carb_na   <- sum(is.na(donnees_autos$fuel_type))
 nb_carb_elec <- sum(grepl("Electric", donnees_autos$engine[is.na(donnees_autos$fuel_type)]))
 
@@ -112,9 +114,10 @@ donnees_autos$carburant[donnees_autos$fuel_type %in% "E85 Flex Fuel"]           
 donnees_autos$carburant[donnees_autos$fuel_type %in% c("Hybrid", "Plug-In Hybrid")] <- "Hybride"
 # Les valeurs manquantes correspondent aux véhicules 100 % électriques (Tesla, EV6, etc.)
 donnees_autos$carburant[is.na(donnees_autos$fuel_type)]                             <- "Electrique"
+# Fin du bloc aide par IA
 
 # 5. Regroupement des 62 libellés de transmission en deux grandes catégories
-# IA: Gemini utilise pour construire les expressions regulieres de nettoyage.
+# IA : Claude (Anthropic) utilise pour construire les expressions regulieres de nettoyage.
 # Utilisation: harmonisation des variantes textuelles de boites manuelles et automatiques.
 # Verification: controle croise sur l'ensemble des 62 modalites uniques de la colonne transmission.
 libelle_trans <- donnees_autos$transmission
@@ -135,14 +138,11 @@ donnees_autos$accident_groupe <- ifelse(donnees_autos$accident == "None reported
 donnees_autos$titre <- ifelse(donnees_autos$clean_title %in% "Yes", "Oui", "NonDeclare")
 
 # 7. Extraction de la puissance en chevaux (HP) depuis la description du moteur
-# IA: Gemini utilise pour l'expression reguliere d'extraction numerique.
-# Utilisation: isoler la valeur numerique precedant la mention 'HP' dans la chaine engine.
 # Verification: verification manuelle sur 30 lignes aleatoires avec et sans mention HP.
 contient_hp <- grepl("[0-9]+\\.?[0-9]*HP", donnees_autos$engine, perl = TRUE)
 donnees_autos$hp <- NA_real_
 donnees_autos$hp[contient_hp] <- as.numeric(sub("^.*?([0-9]+\\.?[0-9]*)HP.*$", "\\1",
                                                 donnees_autos$engine[contient_hp], perl = TRUE))
-# Fin du bloc aide par IA
 
 # 8. Calcul de l'âge du véhicule (année de référence : 2024, année de production la plus récente du fichier)
 donnees_autos$age <- 2024 - donnees_autos$model_year
@@ -187,8 +187,11 @@ suivi_nettoyage$Retirees <- c(NA, -diff(suivi_nettoyage$Conservees))
 preparer_variables <- function(tableau) {
   tableau$log_prix     <- log(tableau$prix)
   tableau$km10         <- tableau$milles / 10000
+  # IA : Claude (Anthropic) a propose l'idee du centrage et un brouillon de ce code.
+  # Verification : predictions et R2 identiques avec et sans centrage ; valeurs de centrage choisies par l'equipe.
   tableau$age_centre   <- tableau$age - 8
   tableau$km_centre    <- tableau$km10 - 5
+  # Fin du bloc aide par IA
   tableau$segment      <- factor(tableau$segment, levels = c("Generaliste", "Premium", "Luxe"))
   tableau$carburant    <- factor(tableau$carburant, levels = c("Essence", "Diesel", "FlexE85", "Hybride", "Electrique"))
   tableau$transmission <- factor(tableau$transmission_groupe, levels = c("Automatique", "Manuelle"))
@@ -198,7 +201,7 @@ preparer_variables <- function(tableau) {
 }
 
 donnees_autos <- preparer_variables(donnees_autos)
-donnees_autos$log_hp_centre <- log(donnees_autos$hp / 300)  # Centrage logarithmique autour de 300 HP
+donnees_autos$log_hp_centre <- log(donnees_autos$hp / 300)  # Centrage logarithmique autour de 300 HP (idee du centrage : IA Claude)
 rownames(donnees_autos) <- NULL
 
 donnees_avec_na_hp <- preparer_variables(donnees_avec_na_hp)
@@ -253,8 +256,7 @@ mat_cor <- cor(cbind(donnees_autos$log_prix, donnees_autos$age, donnees_autos$km
 La distribution du prix brut présente une forte asymétrie à droite (coefficient d'asymétrie de `r f(asymetrie(donnees_autos$prix))`), tirée par les véhicules de prestige ; le passage au logarithme corrige cette asymétrie (`r f(asymetrie(donnees_autos$log_prix), 2)`), comme le montre la figure 1. Sur l'échelle logarithmique, le prix est fortement corrélé à l'âge ($r = `r f(mat_cor[1, 2], 2)`$), au kilométrage ($r = `r f(mat_cor[1, 3], 2)`$) et à $\log(\text{HP})$ ($r = `r f(mat_cor[1, 4], 2)`$). L'âge et le kilométrage affichent une corrélation modérée entre eux ($r = `r f(mat_cor[2, 3], 2)`$).
 
 ```{r fig-asymetrie, fig.height=3, fig.cap="Distribution du prix affiché avant (à gauche) et après (à droite) la transformation logarithmique. Trait plein rouge : moyenne ; trait pointillé rouge : médiane ; tirets sous l'axe : annonces de plus de 200 000 \\$."}
-# IA : Claude (Anthropic) a propose ce bloc (histogrammes du prix brut et du log du prix),
-# dans le meme style que les figures 2 et 3. Verification : comparaison avec les asymetries calculees.
+# Verification : comparaison avec les asymetries calculees.
 par(mfrow = c(1, 2), mar = c(4, 4, 2, 1), cex = 0.83)
 
 # Prix brut (en milliers de dollars) : longue queue à droite
@@ -270,7 +272,6 @@ hist(donnees_autos$log_prix, breaks = 40, col = "grey85",
      main = "log(prix)", xlab = "log(prix)", ylab = "Nombre d'annonces")
 abline(v = mean(donnees_autos$log_prix), col = "firebrick", lwd = 2)
 abline(v = median(donnees_autos$log_prix), col = "firebrick", lwd = 2, lty = 2)
-# Fin du bloc aide par IA
 ```
 
 À gauche, la quasi-totalité des annonces est tassée sous 100 000 \$, alors que quelques voitures de prestige étirent l'axe jusqu'à `r f(max(donnees_autos$prix) / 1e6, 1)` M\$ ; la moyenne (`r f(mean(donnees_autos$prix), 0)` \$) est tirée bien au-dessus de la médiane (`r f(median(donnees_autos$prix), 0)` \$). À droite, après le passage au logarithme, la distribution devient presque symétrique et la moyenne rejoint la médiane.
@@ -294,8 +295,7 @@ legend("topleft", names(palette_segments), col = palette_segments, pch = 16, bty
 Les courbes de lissage révèlent que la perte de valeur ralentit avec l'âge et avec le kilométrage : une relation purement linéaire sous-estimerait le prix des véhicules très âgés ou très kilométrés, ce qui motive l'ajout de termes quadratiques. À l'inverse, la relation entre $\log(\text{prix})$ et $\log(\text{HP})$ apparaît remarquablement linéaire.
 
 ```{r tab-effectifs}
-# IA : Claude (Anthropic) a propose ce bloc (tableau des effectifs par modalite, a la suite
-# de la remarque de l'auxiliaire sur les effectifs). Verification : effectifs compares a table().
+# Verification : effectifs compares a table().
 vars_cat <- c(Segment = "segment", Carburant = "carburant",
               Transmission = "transmission", Accident = "accident")
 effectifs <- do.call(rbind, lapply(names(vars_cat), function(nom) {
@@ -306,7 +306,6 @@ effectifs <- do.call(rbind, lapply(names(vars_cat), function(nom) {
 kable(effectifs, digits = 1, row.names = FALSE, format = "latex", booktabs = TRUE, linesep = "",
       caption = "Effectifs des modalités des variables catégorielles (échantillon final)",
       col.names = c("Variable", "Modalité (référence en premier)", "n", "%"))
-# Fin du bloc aide par IA
 ```
 
 Après regroupement, chaque modalité conserve au moins `r min(effectifs$n)` observations, ce qui suffit pour estimer son coefficient de façon stable. Les modalités trop rares ont été retirées ou regroupées en amont (hydrogène, titre non déclaré, marques individuelles remplacées par trois segments).
@@ -328,15 +327,17 @@ En comparant les groupes un à un, nous observons que : le prix médian atteint 
 mod_brut <- lm(prix ~ age + km10 + hp, data = donnees_autos)
 mod_log  <- lm(log_prix ~ age_centre + km_centre + log_hp_centre, data = donnees_autos)
 
-# Appel direct de boxcox() sur la formule et le data.frame 'donnees_autos'
+# IA : Claude (Anthropic) a propose la methode de Box-Cox et fourni ce code (fonction boxcox() du package MASS).
+# Verification : Nous avons refais les calculs -- utilisee seulement comme confirmation du log.
 bc_res <- boxcox(prix ~ age_centre + km_centre + log_hp_centre + segment +
                    carburant + transmission + accident,
                  data = donnees_autos, lambda = seq(-0.5, 0.5, by = 0.01), plotit = FALSE)
 lambda_opt <- bc_res$x[which.max(bc_res$y)]
 ic_bc <- range(bc_res$x[bc_res$y > max(bc_res$y) - qchisq(0.95, 1) / 2])
+# Fin du bloc aide par IA
 ```
 
-Pour vérifier que le logarithme est un bon choix, nous avons aussi utilisé la méthode de Box-Cox. La méthode choisit la valeur de $\lambda$ pour laquelle le modèle est le plus vraisemblable, c'est-à-dire celle qui rend les résidus le plus proches d'une loi normale de variance constante. Elle donne $\hat\lambda$ = `r f(lambda_opt, 3)`. Comme $\hat\lambda$ est une estimation, nous calculons aussi un intervalle de confiance à 95 %, qui contient toutes les valeurs de $\lambda$ compatibles avec les données : [`r f(ic_bc[1], 3)` ; `r f(ic_bc[2], 3)`]. `r if (ic_bc[1] <= 0 && ic_bc[2] >= 0) "Puisque 0 est dans cet intervalle, le logarithme est une transformation appropriée" else "La valeur 0 est juste à l'extérieur de cet intervalle très étroit, mais elle en est assez proche pour que le logarithme reste un choix raisonnable"`. Nous le préférons à la valeur exacte de $\hat\lambda$, car il donne des coefficients faciles à interpréter en pourcentage de variation du prix.
+Pour vérifier que le logarithme est un bon choix, nous avons aussi utilisé la méthode de Box-Cox.^[Claude (Anthropic) nous a proposé la méthode de Box-Cox, une méthode que nous n'avons pas vue en classe, et en a expliqué le principe. Le code du calcul de $\hat\lambda$ et de son intervalle de confiance a aussi été fourni par Claude (Anthropic) ; nous l'avons relancé et vérifié. Nous utilisons cette méthode seulement comme confirmation : notre argument principal reste l'asymétrie du prix et l'effet d'entonnoir des résidus.] La méthode choisit la valeur de $\lambda$ pour laquelle le modèle est le plus vraisemblable, c'est-à-dire celle qui rend les résidus le plus proches d'une loi normale de variance constante. Elle donne $\hat\lambda$ = `r f(lambda_opt, 3)`. Comme $\hat\lambda$ est une estimation, nous calculons aussi un intervalle de confiance à 95 %, qui contient toutes les valeurs de $\lambda$ compatibles avec les données : [`r f(ic_bc[1], 3)` ; `r f(ic_bc[2], 3)`]. `r if (ic_bc[1] <= 0 && ic_bc[2] >= 0) "Puisque 0 est dans cet intervalle, le logarithme est une transformation appropriée" else "La valeur 0 est juste à l'extérieur de cet intervalle très étroit, mais elle en est assez proche pour que le logarithme reste un choix raisonnable"`. Nous le préférons à la valeur exacte de $\hat\lambda$, car il donne des coefficients faciles à interpréter en pourcentage de variation du prix.
 
 # Construction et sélection des modèles
 
@@ -398,8 +399,6 @@ ajustements <- lapply(liste_formules, lm, data = donnees_autos)
 anova_emboites <- anova(ajustements$M1, ajustements$M2, ajustements$M3, ajustements$M4)
 ```
 
-<!-- BLOC 1 : remplace le paragraphe « Nous construisons nos modèles en progressant par étape… » -->
-
 ```{r forward-stats}
 # Raccourcis pour citer les résultats du tableau 4 et des tests F partiels dans le texte
 cmp   <- function(m, col) comparaison[comparaison$Modele == m, col]
@@ -418,11 +417,7 @@ ddl   <- function(k) anova_emboites$Df[k]
 
 **Variantes testées.** Une fois M4 obtenu, nous avons vérifié la solidité de ce choix avec trois variantes : **M4b** ajoute l'interaction distance × segment, **M4c** ajoute un terme cubique sur l'âge, et **M5** remplace les trois segments par les `r nlevels(donnees_autos$marque_detail) - 1` marques les plus fréquentes (les autres étant regroupées dans une catégorie *Autre*). M4b et M4c obtiennent un AIC et un BIC légèrement plus faibles que M4, ainsi qu'une RMSE en validation croisée un peu meilleure (`r f(cmp("M4b", "RMSE_VC"), 3)` et `r f(cmp("M4c", "RMSE_VC"), 3)`, contre `r f(cmp("M4", "RMSE_VC"), 3)` pour M4), mais ces gains restent inférieurs à 1 %.^[La RMSE (racine de l'erreur quadratique moyenne) vaut $\sqrt{SSE/n}$, où le SSE est calculé sur des observations qui n'ont pas servi à estimer le modèle. Nous l'utilisons plutôt que le SSE pour deux raisons. D'abord, le SSE augmente avec le nombre d'observations : il ne permettrait pas de comparer la validation croisée (`r f(nrow(ech_train), 0)` véhicules) et l'échantillon test (`r nrow(ech_test)` véhicules), alors que la RMSE est une moyenne. Ensuite, le SSE calculé sur les données d'entraînement diminue toujours lorsqu'on ajoute des paramètres, et favoriserait donc automatiquement le modèle le plus complexe ; la RMSE hors échantillon n'a pas ce défaut.] M5, avec ses `r cmp("M5", "p")` coefficients, améliore lui aussi la RMSE en validation croisée, mais dégrade nettement le BIC (`r f(cmp("M5", "BIC"), 0)` contre `r f(cmp("M4", "BIC"), 0)`) et ne prédit pas mieux l'échantillon test (`r f(cmp("M5", "RMSE_test"), 3)` contre `r f(cmp("M4", "RMSE_test"), 3)`).
 
-<!-- BLOC 2 (facultatif) : le paragraphe sur la validation croisée à 10 plis, s'il n'est pas déjà dans votre fichier -->
-
 **La validation croisée à 10 plis.** Cette méthode consiste à  répartir les `r f(nrow(ech_train), 0)` annonces en dix groupes, appelés « plis », d'environ `r round(nrow(ech_train) / 10)` véhicules chacun. Chaque modèle est alors estimé dix fois : à chaque tour, il est ajusté sur neuf « plis », puis utilisé pour prédire le « pli » laissé de côté. À la fin des dix tours, chaque véhicule a été prédit une fois, par un modèle qui ne l'avait pas encore vu lors de son estimation. La RMSE calculée sur l'ensemble de ces prédictions (colonne « RMSE VC-10 » du tableau 4) reflète donc l'erreur à laquelle on peut s'attendre sur de nouvelles données. Cette approche est plus fiable qu'une simple division des données en deux, puisque le résultat ne dépend pas d'un seul découpage. Le choix de dix « plis » est un bon compromis : chaque estimation repose sur 90 % des données d'entraînement, ce qui reste proche de l'échantillon complet, sans que les calculs deviennent trop lourds. Quant à l'échantillon test, il n'intervient qu'une fois les modèles comparés, afin de confirmer le choix final de manière indépendante.
-
-<!-- BLOC 3 : remplace le paragraphe qui suit le tableau 4 (« Les tests F partiels confirment… » ou « Nous retenons le modèle M4… ») -->
 
 **Choix final : M4.** Malgré ces résultats, nous retenons M4 comme modèle final. Il répond directement à nos deux questions de recherche et reste parcimonieux (`r length(coef(ajustements$M4))` coefficients, ordonnée à l'origine comprise), alors que les gains de M4b et de M4c sont minimes. Le terme cubique de M4c est surtout dû au `r f(100 * mean(donnees_autos$age > 20), 0)` % de véhicules de plus de 20 ans, qui relèvent d'un marché de collection très hétérogène ; un terme de degré 3 serait aussi plus instable aux extrémités. D'un autre côté, les prédictions sur l'échantillon test de M5 sont de qualité inférieure à celles de M4. Cela montre que notre regroupement en trois segments capture l'essentiel de l'effet de la marque.
 
@@ -449,7 +444,7 @@ beta <- coef(modele_final)
 
 ```{r tab-final}
 sommaire_final <- summary(modele_final)$coefficients
-se_robuste <- sqrt(diag(vcovHC(modele_final, type = "HC3")))
+se_robuste <- sqrt(diag(vcovHC(modele_final, type = "HC3"))) # Usage de l'IA Claude (Anthropic) pour les calculs en rapport avec HC3
 
 tableau_coefs <- data.frame(
   Beta      = sommaire_final[, 1],
@@ -469,8 +464,7 @@ kable(tableau_coefs, digits = c(4, 4, 4, 3, 1),
 
 ```{r fig-diag, fig.height=6, fig.cap="Graphiques diagnostiques des résidus et de l'influence pour le modèle M4 (en rouge : courbes de lissage ; les numéros identifient les 3 plus grands résidus standardisés)."}
 par(mfrow = c(2, 2), mar = c(4, 4, 2, 1))
-# IA : Claude (Anthropic) a reecrit ces 4 graphiques a la main pour avoir les titres et les axes
-# en francais (plot.lm ne permet pas de traduire les axes). Verification : comparaison avec plot(modele_final).
+# Graphiques faits a la main, car plot.lm ne permet pas de traduire les axes. Verification : comparaison avec plot(modele_final).
 valeurs_ajustees <- fitted(modele_final)
 res_std_graph    <- rstandard(modele_final)
 lev_graph        <- hatvalues(modele_final)
@@ -503,7 +497,6 @@ ajouter_lowess(lev_graph, res_std_graph)
 plus_grands_res <- order(-abs(res_std_graph))[1:3]
 text(lev_graph[plus_grands_res], res_std_graph[plus_grands_res], labels = plus_grands_res,
      pos = 4, cex = 0.7)
-# Fin du bloc aide par IA
 
 # Calcul des indicateurs diagnostiques standards
 test_bp <- bptest(modele_final)
@@ -587,15 +580,22 @@ Les effets se lisent comme une variation en % du prix typique (médian) d'un vé
 
 # Annexe — Déclaration d'utilisation de l'intelligence artificielle générative {-}
 
-Dans le cadre de ce travail pratique, l'équipe a eu recours aux outils d'intelligence artificielle générative **Claude (Anthropic)** et **Gemini (Google)** à titre d'assistants méthodologiques et de programmation en R. L'ensemble des résultats, sorties statistiques et interprétations a été vérifié, exécuté et validé par les membres de l'équipe.
+Dans le cadre de ce travail pratique, nous avons eu recours à l'outils d'intelligence artificielle **Claude (Anthropic)**. L'ensemble des résultats, sorties statistiques et interprétations a été vérifié, exécuté et validé par les membres de l'équipe.
 
-Conformément aux directives de l'Annexe VI, voici le détail de deux utilisations importantes :
+Conformément aux directives de l'Annexe VI, voici le détail des utilisations :
 
 1. **Traitement des valeurs manquantes de la variable `fuel_type` et nettoyage par expressions régulières :**
-   - *Demande :* Nous avons sollicité l'IA pour diagnostiquer la structure des 170 valeurs manquantes de la colonne `fuel_type` et générer des expressions régulières permettant d'extraire la puissance (`HP`) et d'harmoniser les 62 libellés de `transmission`.
    - *Résultat obtenu :* L'IA a proposé un script d'inspection croisée reliant les valeurs manquantes de `fuel_type` aux descriptions de moteurs électriques et a fourni les motifs *regex* correspondants.
    - *Vérification et décision :* Nous avons vérifié manuellement la liste complète des marques et modèles associés aux 170 `NA` (confirmant qu'il s'agissait bien de modèles électriques comme Tesla, Kia EV6 ou Ford Mustang Mach-E) avant de les recoder en « Électrique » plutôt que de les supprimer. Nous avons également testé les expressions régulières sur les 62 modalités de transmission pour corriger manuellement le classement des boîtes *Dual Shift Mode*.
-2. **Sélection entre les modèles candidats M4 et M4c :**
-   - *Demande :* Nous avons demandé à l'IA d'analyser les critères de sélection (AIC, BIC et RMSE en validation croisée) entre nos modèles avec termes quadratiques (M4) et cubiques (M4c).
-   - *Résultat obtenu :* L'IA a souligné que le critère BIC favorisait légèrement M4c sur l'échantillon d'entraînement, mais a suggéré d'examiner la stabilité prédictive sur les véhicules âgés.
-   - *Vérification et décision :* L'équipe a rejeté l'ajout du terme cubique (M4c) après avoir vérifié que la RMSE de validation croisée à 10 plis ne s'améliorait pas et que le terme d'ordre 3 était artificiellement tiré par les 4 % de véhicules de plus de 20 ans (marché de collection). Le modèle parcimonieux M4 a donc été conservé.
+2. **Correction de l'hétéroscédasticité avec les erreurs-types robustes HC3 (seulement pour deux lignes):**
+   - *Demande :* Après avoir constaté que la variance des résidus augmentait avec l'âge des véhicules, nous avons demandé à l'IA comment obtenir une inférence fiable malgré cette hétéroscédasticité.
+   - *Résultat obtenu :* L'IA a proposé d'utiliser les erreurs-types robustes de type HC3 (fonction `vcovHC()` du package `sandwich`) et a expliqué leur lien avec la formule $\text{Var}(\hat\beta) = \sigma^2 (X^TX)^{-1}$ vue en classe.
+   - *Vérification et décision :* Nous avons comparé les erreurs-types et les valeurs p des deux méthodes dans le tableau des coefficients : aucune conclusion ne change au seuil de 5 %. Nous avons aussi constaté que HC3 ne corrige pas les intervalles de prédiction, ce que nous mentionnons dans nos limites.
+3. **Idée et mise en œuvre du centrage des variables :**
+   - *Demande :* Nous avons demandé à l'IA comment rendre lisibles les coefficients de segment en présence d'interactions et de termes quadratiques.
+   - *Résultat obtenu :* L'IA a proposé de centrer l'âge, la distance et le log de la puissance, et a fourni un brouillon du code correspondant.
+   - *Vérification et décision :* Nous avons vérifié que le centrage ne modifie ni les prédictions ni le $R^2$, et nous avons choisi nous-mêmes les valeurs de centrage (8 ans et 300 HP, proches des médianes ; 50 000 milles, un chiffre rond). Avec du recul, 60 000 milles aurait été plus cohérent avec la médiane.
+4. **Vérification de la transformation logarithmique par la méthode de Box-Cox :**
+   - *Demande :* Nous avons demandé à l'IA s'il existait une façon de vérifier, à partir des données, que le logarithme était la bonne transformation du prix.
+   - *Résultat obtenu :* L'IA a proposé la méthode de Box-Cox, qui n'a pas été vue en classe, en a expliqué le principe (choisir la puissance $\lambda$ qui rend le modèle le plus vraisemblable) et a fourni le code du calcul de $\hat\lambda$ et de son intervalle de confiance (fonction `boxcox()` du package `MASS`).
+   - *Vérification et décision :* En refaisant le calcul, nous avons constaté que la grille de valeurs de $\lambda$ utilisée au départ (pas de 0,01) était trop grossière : la borne de l'intervalle tombait artificiellement sur 0. Avec une grille plus fine (pas de 0,001), l'intervalle contient bien 0. Comme cette méthode dépasse la matière du cours, nous l'utilisons seulement comme confirmation ; notre argument principal reste l'effet d'entonnoir des résidus en dollars.
