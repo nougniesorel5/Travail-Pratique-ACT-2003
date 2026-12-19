@@ -31,6 +31,8 @@ header-includes:
 \IfFileExists{logo_ulaval.png}{\includegraphics[width=5cm]{logo_ulaval.png}}{}
 \end{titlepage}
 
+\tableofcontents
+\newpage
 ```{r setup, include=FALSE}
 # Configuration globale des blocs de code pour un rapport PDF propre
 knitr::opts_chunk$set(
