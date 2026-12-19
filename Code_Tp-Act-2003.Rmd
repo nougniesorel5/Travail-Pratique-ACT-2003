@@ -393,13 +393,13 @@ beta <- coef(modele_final)
 
 ```{r tab-final, echo=TRUE, eval=FALSE}
 sommaire_final <- summary(modele_final)$coefficients
-se_robuste <- sqrt(diag(vcovHC(modele_final, type = "HC3")))
+se_robuste <- sqrt(diag(vcovHC(modele_final, type = "HC3"))) #Usage de IA Claude(Anthropic) pour les calculs à raport avec HC3
 
 tableau_coefs <- data.frame(
   Beta      = sommaire_final[, 1],
   ET_OLS    = sommaire_final[, 2],
   ET_HC3    = se_robuste,
-  p_HC3     = 2 * pt(-abs(sommaire_final[, 1] / se_robuste), modele_final$df.residual),
+  p_HC3     = 2 * pt(-abs(sommaire_final[, 1] / se_robuste), modele_final$df.residual), 
   Effet_pct = 100 * (exp(sommaire_final[, 1]) - 1)
 )
 tableau_coefs$Effet_pct[1] <- NA  # L'ordonnée à l'origine n'est pas un effet relatif
